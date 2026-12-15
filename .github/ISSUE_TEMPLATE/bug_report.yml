@@ -1,0 +1,60 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this.
+        **Do not paste passwords, tokens, panel addresses or server IPs.** Mask them in screenshots too.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a server
+        2. Go to Files
+        3. Drag a file onto the list
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: PanelKit version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Windows
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version
+      placeholder: "macOS 15.2"
+  - type: input
+    id: panel
+    attributes:
+      label: Panel and game
+      description: Host, AMP version if you know it (shown in the panel's web interface), and the game.
+      placeholder: "Hostinger VPS Game Panel, AMP 2.8, Minecraft Java"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or logs
+      description: Optional. Remember to mask any address or IP.
