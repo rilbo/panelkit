@@ -351,8 +351,8 @@ impl Files {
                 None => d.on_click_menu(menu.clone()),
             })
             .context_menu(menu.clone())
-            .child(image(icon).text_color(if e.is_directory { t.accent } else { t.muted }))
-            .child(text(e.filename.clone()).flex_1().truncate())
+            .child(image(icon).text_color(t.muted))
+            .child(text(e.filename.clone()).text_size(14.).flex_1().truncate())
             .child(
                 text(if e.is_directory {
                     String::new()
@@ -372,7 +372,7 @@ impl Files {
                     .w(px(120.))
                     .text_right(),
             )
-            .child(button("•••").on_click_menu(menu))
+            .child(crate::theme::menu_button(cx, "•••", true).on_click_menu(menu))
             .into_element()
     }
 }
@@ -382,22 +382,30 @@ impl Render for Files {
         let t = Theme::of(cx);
 
         // Breadcrumb: Racine › config › foo
-        let mut crumbs = div().flex_row().flex_wrap().items_center().gap(4.).child(
-            ui::button("Racine")
-                .small()
-                .ghost()
-                .on_click(cx.listener(|this, _, cx| this.open(String::new(), cx))),
-        );
+        let mut crumbs = div()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap(2.)
+            .ml(-8.)
+            .child(
+                ui::button("Racine")
+                    .small()
+                    .ghost()
+                    .on_click(cx.listener(|this, _, cx| this.open(String::new(), cx))),
+            );
         let mut acc = String::new();
         for part in self.dir.split('/').filter(|p| !p.is_empty()) {
             acc = join_path(&acc, part);
             let target = acc.clone();
-            crumbs = crumbs.child(text("›").text_color(t.muted)).child(
-                ui::button(part.to_string())
-                    .small()
-                    .ghost()
-                    .on_click(cx.listener(move |this, _, cx| this.open(target.clone(), cx))),
-            );
+            crumbs = crumbs
+                .child(text("›").text_size(14.).text_color(t.muted))
+                .child(
+                    ui::button(part.to_string())
+                        .small()
+                        .ghost()
+                        .on_click(cx.listener(move |this, _, cx| this.open(target.clone(), cx))),
+                );
         }
 
         let toolbar = div()
@@ -411,7 +419,7 @@ impl Render for Files {
                 d.child(
                     ui::button("Dossier parent")
                         .small()
-                        .secondary()
+                        .ghost()
                         .on_click(cx.listener(|this, _, cx| {
                             let up = parent_path(&this.dir);
                             this.open(up, cx);
@@ -421,7 +429,7 @@ impl Render for Files {
             .child(
                 ui::button("Nouveau dossier")
                     .small()
-                    .secondary()
+                    .ghost()
                     .on_click(cx.listener(|this, _, _| {
                         this.prompt = Some(Prompt::NewFolder(String::new()));
                     })),
@@ -429,7 +437,7 @@ impl Render for Files {
             .child(
                 ui::button("Actualiser")
                     .small()
-                    .secondary()
+                    .ghost()
                     .on_click(cx.listener(|this, _, cx| this.load(cx))),
             )
             .child(
@@ -510,6 +518,7 @@ impl Render for Files {
                                 .gap(8.)
                                 .child(
                                     text(format!("{arrow} {}", j.name))
+                                        .text_size(14.)
                                         .flex_1()
                                         .truncate()
                                         .text_size(13.),
@@ -532,7 +541,7 @@ impl Render for Files {
                             .flex_row()
                             .items_center()
                             .justify_between()
-                            .child(text("Transferts").semibold())
+                            .child(text("Transferts").text_size(14.).semibold())
                             .child(
                                 ui::button("Tout annuler / masquer")
                                     .small()
@@ -549,19 +558,35 @@ impl Render for Files {
             );
         }
 
-        let mut list = scroll().id("files-list").flex_1().min_h(px(240.)).gap(2.);
+        let mut list = scroll().id("files-list").flex_1().min_h(px(240.)).gap(0.);
         if let Some(err) = &self.error {
-            list = list.child(text(err.clone()).text_color(t.danger).p(12.));
+            list = list.child(text(err.clone()).text_size(14.).text_color(t.danger).p(12.));
         } else if self.loading && self.entries.is_empty() {
             list = list.child(div().items_center().p(30.).child(ui::spinner()));
         } else if self.entries.is_empty() {
             list = list.child(
                 text("Dossier vide. Glisse des fichiers ici pour les envoyer.")
+                    .text_size(14.)
                     .text_color(t.muted)
                     .p(16.),
             );
         } else {
-            let rows: Vec<Element> = self.entries.iter().map(|e| self.row(e, cx)).collect();
+            let rows: Vec<Element> = self
+                .entries
+                .iter()
+                .enumerate()
+                .flat_map(|(i, e)| {
+                    let line = (i > 0).then(|| {
+                        div()
+                            .w_full()
+                            .flex_shrink_0()
+                            .px(12.)
+                            .child(div().w_full().h(px(1.)).bg(t.border))
+                            .into_element()
+                    });
+                    line.into_iter().chain(std::iter::once(self.row(e, cx)))
+                })
+                .collect();
             list = list.children(rows);
         }
 

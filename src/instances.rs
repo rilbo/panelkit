@@ -127,7 +127,7 @@ impl Render for Instances {
                 .child(
                     div()
                         .gap(2.)
-                        .child(text("Mes serveurs").text_size(26.).bold())
+                        .child(text("Mes serveurs").text_size(20.).semibold())
                         .child(
                             text(host.replace("https://", ""))
                                 .text_size(13.)
@@ -138,9 +138,10 @@ impl Render for Instances {
                     div()
                         .flex_row()
                         .gap(8.)
+                        .mr(-8.)
                         .child(
                             ui::button("Actualiser")
-                                .secondary()
+                                .ghost()
                                 .on_click(cx.listener(|this, _, cx| this.refresh(cx))),
                         )
                         .child(ui::button("Nouveau serveur").link("/servers/new"))
@@ -174,6 +175,7 @@ impl Render for Instances {
                     )
                     .child(
                         text("Crée ton premier serveur de jeu : Minecraft, Valheim, Palworld…")
+                            .text_size(14.)
                             .text_color(t.muted),
                     )
                     .child(ui::button("Créer un serveur").link("/servers/new")),
@@ -232,12 +234,12 @@ impl Instances {
         let path = format!("/servers/{}", inst.id);
         let (i1, i2, i3) = (inst.clone(), inst.clone(), inst.clone());
         let running = inst.running && inst.app_state.is_running();
-        let mut actions = div().flex_row().flex_wrap().gap(8.);
+        let mut actions = div().flex_row().flex_wrap().gap(4.).ml(-8.);
         if running {
             actions = actions
                 .child(
                     ui::button("Arrêter")
-                        .secondary()
+                        .ghost()
                         .small()
                         .disabled(busy)
                         .on_click(
@@ -246,7 +248,7 @@ impl Instances {
                 )
                 .child(
                     ui::button("Redémarrer")
-                        .secondary()
+                        .ghost()
                         .small()
                         .disabled(busy)
                         .on_click(cx.listener(move |this, _, cx| {
@@ -261,7 +263,7 @@ impl Instances {
         }
         actions = actions
             .child(div().flex_1())
-            .child(ui::button("Gérer").small().ghost().link(path.clone()));
+            .child(ui::button("Gérer").small().secondary().link(path.clone()));
 
         let mut card = state::card(&t).gap(14.).child(
             div()
@@ -275,7 +277,7 @@ impl Instances {
                         .gap(2.)
                         .child(
                             text(inst.label().to_string())
-                                .text_size(18.)
+                                .text_size(15.)
                                 .semibold()
                                 .truncate(),
                         )
@@ -289,10 +291,7 @@ impl Instances {
                     .flex_row()
                     .items_center()
                     .gap(8.)
-                    .px(10.)
-                    .py(6.)
-                    .rounded(8.)
-                    .bg(t.surface_alt)
+                    .mr(-8.)
                     .child(
                         text(addr.to_string())
                             .font_mono()

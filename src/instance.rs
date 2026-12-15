@@ -258,7 +258,7 @@ impl Render for InstanceScreen {
         let Some(inst) = self.inst.clone() else {
             let mut b = div().items_center().p(40.).gap(12.);
             b = match &self.error {
-                Some(e) => b.child(text(e.clone()).text_color(t.danger)),
+                Some(e) => b.child(text(e.clone()).text_size(14.).text_color(t.danger)),
                 None => b.child(ui::spinner().label("Chargement…")),
             };
             return screen(title).bg(t.background).child(b);
@@ -273,7 +273,7 @@ impl Render for InstanceScreen {
         let busy = self.busy || state_now.is_transitioning();
 
         // Header: name, state, address, actions.
-        let mut actions = div().flex_row().flex_wrap().gap(8.);
+        let mut actions = div().flex_row().flex_wrap().items_center().gap(8.).mr(-8.);
         if running {
             actions = actions
                 .child(
@@ -314,9 +314,9 @@ impl Render for InstanceScreen {
                     .destructive()
                     .on_select(cx.listener(|this, _, cx| this.confirm_delete(cx))),
             );
-        actions = actions.child(button("Plus…").on_click_menu(more));
+        actions = actions.child(crate::theme::menu_button(cx, "Plus…", true).on_click_menu(more));
 
-        let mut header = state::card(&t).gap(14.).child(
+        let mut header = div().gap(12.).child(
             div()
                 .flex_row()
                 .flex_wrap()
@@ -331,7 +331,7 @@ impl Render for InstanceScreen {
                                 .flex_row()
                                 .items_center()
                                 .gap(10.)
-                                .child(text(inst.label().to_string()).text_size(24.).bold())
+                                .child(text(inst.label().to_string()).text_size(20.).semibold())
                                 .child(state::pill(cx, label, tone)),
                         )
                         .child(
@@ -358,10 +358,6 @@ impl Render for InstanceScreen {
                     .flex_row()
                     .items_center()
                     .gap(8.)
-                    .px(10.)
-                    .py(6.)
-                    .rounded(8.)
-                    .bg(t.surface_alt)
                     .child(
                         text(
                             e.display_name
@@ -382,10 +378,17 @@ impl Render for InstanceScreen {
             })
             .collect();
         if !endpoints.is_empty() {
-            header = header.child(div().flex_row().flex_wrap().gap(8.).children(endpoints));
+            header = header.child(
+                div()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap_x(24.)
+                    .gap_y(4.)
+                    .children(endpoints),
+            );
         }
         if let Some(s) = self.status.as_ref().filter(|_| running) {
-            let mut g = div().flex_row().flex_wrap().gap(18.);
+            let mut g = div().flex_row().flex_wrap().gap(20.).max_w(px(880.));
             if let Some(m) = s.cpu() {
                 g = g.child(state::gauge(
                     cx,
@@ -447,7 +450,7 @@ impl Render for InstanceScreen {
                 .gap(10.)
                 .p(28.)
                 .child(text("L'instance est éteinte").text_size(17.).semibold())
-                .child(text("Allume-la pour voir la console, les fichiers, les réglages et les sauvegardes.").text_color(t.muted))
+                .child(text("Allume-la pour voir la console, les fichiers, les réglages et les sauvegardes.").text_size(14.).text_color(t.muted))
                 .into_element(),
             None => div().items_center().p(30.).child(ui::spinner().label("Connexion au serveur…")).into_element(),
         };
@@ -455,8 +458,8 @@ impl Render for InstanceScreen {
         screen(title).bg(t.background).child(
             div()
                 .flex_1()
-                .p(20.)
-                .gap(14.)
+                .p(24.)
+                .gap(12.)
                 .child(header)
                 .child(tabs)
                 .child(div().flex_1().child(content)),

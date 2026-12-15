@@ -85,12 +85,12 @@ pub fn state_label(state: AppState, instance_running: bool) -> (&'static str, To
     }
 }
 
-/// A status pill: a colored dot and the state.
+/// A status: a small colored dot and the state.
 pub fn pill(cx: &App, label: &str, tone: Tone) -> Div {
     let t = Theme::of(cx);
     let color = match tone {
-        Tone::Ok => rgb(0x22C55E),
-        Tone::Busy => rgb(0xF59E0B),
+        Tone::Ok => t.success,
+        Tone::Busy => crate::theme::warning(),
         Tone::Bad => t.danger,
         Tone::Off => t.muted,
     };
@@ -98,12 +98,8 @@ pub fn pill(cx: &App, label: &str, tone: Tone) -> Div {
         .flex_row()
         .items_center()
         .gap(6.)
-        .px(10.)
-        .py(4.)
-        .rounded(999.)
-        .bg(t.surface_alt)
-        .child(div().w(px(8.)).h(px(8.)).rounded(4.).bg(color))
-        .child(text(label.to_string()).text_size(12.).medium())
+        .child(div().w(px(6.)).h(px(6.)).rounded(3.).bg(color))
+        .child(text(label.to_string()).text_size(12.).text_color(t.muted))
 }
 
 /// `12042 MB` → `11,8 Go`.
@@ -177,7 +173,7 @@ pub fn restart_game(panel: &Panel, inst: &Instance) -> Result<(), Error> {
     }
 }
 
-/// Pill-shaped tabs: the selected one filled with the accent.
+/// Underlined tabs on a hairline.
 pub fn segmented<T: 'static>(
     cx: &Context<T>,
     labels: &[&str],
@@ -185,30 +181,16 @@ pub fn segmented<T: 'static>(
     on_pick: impl Fn(&mut T, usize) + Clone + 'static,
 ) -> Div {
     let t = Theme::of(cx);
-    let mut row = div()
-        .flex_row()
-        .gap(4.)
-        .p(4.)
-        .rounded(12.)
-        .bg(t.surface_alt)
-        .self_start();
+    let mut row = div().flex_row().gap(20.).border_bottom(1., t.border);
     for (i, label) in labels.iter().enumerate() {
         let on = i == selected;
         let pick = on_pick.clone();
         row = row.child(
             div()
-                .px(14.)
-                .py(7.)
-                .rounded(9.)
+                .py(8.)
+                .mb(-1.)
                 .cursor(Cursor::Pointer)
-                .when(on, |d| {
-                    d.bg(t.surface).shadow(prism::decoration::Shadow::new(
-                        0.,
-                        1.,
-                        3.,
-                        rgba(0x000000, 0.12),
-                    ))
-                })
+                .border_bottom(2., if on { t.text } else { rgba(0x000000, 0.) })
                 .on_click(cx.listener(move |this, _, _| pick(this, i)))
                 .accessibility_label(label.to_string())
                 .child(
@@ -227,7 +209,7 @@ pub fn card(t: &Theme) -> Div {
     div()
         .p(16.)
         .gap(12.)
-        .rounded(14.)
+        .rounded(12.)
         .bg(t.surface)
         .border(1.)
         .border_color(t.border)
@@ -250,14 +232,12 @@ fn gauge_with(cx: &App, label: &str, value: String, fraction: f32, full_is_good:
     } else {
         fraction
     };
-    let color = if full_is_good && load < 0.25 {
-        rgb(0x22C55E)
-    } else if load > 0.9 {
+    let color = if load > 0.9 {
         t.danger
     } else if load > 0.75 {
-        rgb(0xF59E0B)
+        crate::theme::warning()
     } else {
-        t.accent
+        adaptive(rgb(0x82828D), rgb(0x777782))
     };
     div()
         .flex_1()
@@ -268,12 +248,12 @@ fn gauge_with(cx: &App, label: &str, value: String, fraction: f32, full_is_good:
                 .flex_row()
                 .justify_between()
                 .child(text(label.to_string()).text_size(12.).text_color(t.muted))
-                .child(text(value).text_size(12.).semibold().tabular_nums()),
+                .child(text(value).text_size(12.).medium().tabular_nums()),
         )
         .child(
-            div().h(px(4.)).rounded(2.).bg(t.border).flex_row().child(
+            div().h(px(3.)).rounded(2.).bg(t.border).flex_row().child(
                 div()
-                    .h(px(4.))
+                    .h(px(3.))
                     .w(relative(fraction.clamp(0., 1.)))
                     .rounded(2.)
                     .bg(color),

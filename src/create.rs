@@ -136,14 +136,17 @@ impl Render for Create {
         let mut body = scroll().p(24.).gap(18.).child(
             div()
                 .gap(4.)
-                .child(text("Nouveau serveur").text_size(26.).bold())
+                .child(text("Nouveau serveur").text_size(20.).semibold())
                 .child(
                     text("Choisis un jeu : le panel télécharge et installe le serveur pour toi.")
+                        .text_size(14.)
                         .text_color(t.muted),
                 ),
         );
         if let Some(err) = &self.error {
-            body = body.child(state::card(&t).child(text(err.clone()).text_color(t.danger)));
+            body = body.child(
+                state::card(&t).child(text(err.clone()).text_size(14.).text_color(t.danger)),
+            );
         }
         if self.loading {
             return screen("Nouveau serveur").bg(t.background).child(
@@ -168,7 +171,7 @@ impl Render for Create {
                         .child(
                             div()
                                 .gap(2.)
-                                .child(text(app.label().to_string()).text_size(20.).semibold())
+                                .child(text(app.label().to_string()).text_size(17.).semibold())
                                 .child(
                                     text(app.description.clone())
                                         .text_size(13.)
@@ -202,7 +205,6 @@ impl Render for Create {
                     } else {
                         "Créer le serveur"
                     })
-                    .large()
                     .disabled(self.creating)
                     .on_click(cx.listener(|this, _, cx| this.create(cx))),
                 );
@@ -218,23 +220,23 @@ impl Render for Create {
                 .child(body.child(card));
         }
 
-        let rows: Vec<Element> = self
-            .matches()
+        let matches = self.matches();
+        let last = matches.len().saturating_sub(1);
+        let rows: Vec<Element> = matches
             .into_iter()
-            .map(|a| {
+            .enumerate()
+            .map(|(i, a)| {
                 let pick = a.clone();
                 div()
                     .flex_row()
                     .items_center()
                     .gap(12.)
-                    .px(14.)
+                    .px(16.)
                     .py(10.)
-                    .rounded(10.)
-                    .bg(t.surface)
-                    .border(1.)
-                    .border_color(t.border)
+                    .min_h(px(52.))
+                    .when(i < last, |d| d.border_bottom(1., t.border))
                     .cursor(Cursor::Pointer)
-                    .hover(move |s| s.border_color(t.accent))
+                    .hover(move |s| s.bg(t.surface_alt))
                     .on_click(cx.listener(move |this, _, _| {
                         this.name = pick.label().to_string();
                         this.selected = Some(pick.clone());
@@ -243,17 +245,19 @@ impl Render for Create {
                         div()
                             .flex_1()
                             .gap(2.)
-                            .child(text(a.label().to_string()).semibold())
-                            .child(
-                                text(a.description.clone())
-                                    .text_size(12.)
-                                    .text_color(t.muted)
-                                    .truncate(),
-                            ),
+                            .child(text(a.label().to_string()).text_size(14.).medium())
+                            .when(!a.description.trim().is_empty(), |d| {
+                                d.child(
+                                    text(a.description.clone())
+                                        .text_size(12.)
+                                        .text_color(t.muted)
+                                        .truncate(),
+                                )
+                            }),
                     )
                     .child(
                         text(a.module.replace("Module", ""))
-                            .text_size(11.)
+                            .text_size(12.)
                             .text_color(t.muted),
                     )
                     .into_element()
@@ -262,23 +266,39 @@ impl Render for Create {
         let count = rows.len();
         body = body
             .child(
-                text_input()
-                    .value(self.query.clone())
-                    .placeholder(format!("Rechercher parmi {} jeux…", self.apps.len()))
-                    .leading_icon("magnifyingglass")
-                    .autofocus()
-                    .on_input(cx.listener(|this, e: &InputEvent, _| this.query = e.value.clone())),
+                div().max_w(px(880.)).child(
+                    text_input()
+                        .text_size(14.)
+                        .value(self.query.clone())
+                        .placeholder(format!("Rechercher parmi {} jeux…", self.apps.len()))
+                        .leading_icon("magnifyingglass")
+                        .autofocus()
+                        .on_input(
+                            cx.listener(|this, e: &InputEvent, _| this.query = e.value.clone()),
+                        ),
+                ),
             )
             .child(
-                text(if self.query.trim().is_empty() {
-                    "Populaires".to_string()
-                } else {
-                    format!("{count} résultat(s)")
-                })
-                .text_size(13.)
-                .text_color(t.muted),
-            )
-            .child(div().gap(8.).children(rows));
+                div()
+                    .gap(8.)
+                    .child(
+                        text(if self.query.trim().is_empty() {
+                            "Populaires".to_string()
+                        } else {
+                            format!("{count} résultat(s)")
+                        })
+                        .text_size(13.)
+                        .text_color(t.muted),
+                    )
+                    .child(
+                        state::card(&t)
+                            .p(0.)
+                            .gap(0.)
+                            .clip()
+                            .max_w(px(880.))
+                            .children(rows),
+                    ),
+            );
         screen("Nouveau serveur").bg(t.background).child(body)
     }
 }

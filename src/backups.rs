@@ -159,7 +159,7 @@ impl Render for Backups {
                             .flex_1()
                             .min_w(px(220.))
                             .gap(2.)
-                            .child(text(b.name.clone()).medium())
+                            .child(text(b.name.clone()).text_size(14.).medium())
                             .child(
                                 text(format!(
                                     "{} · {}{}",
@@ -196,16 +196,21 @@ impl Render for Backups {
                     .into_element()
             })
             .collect();
-        let mut list = state::card(&t).gap(0.);
+        let mut list = if !self.loading && self.error.is_none() && self.list.is_empty() {
+            div()
+        } else {
+            state::card(&t).gap(0.)
+        };
         if let Some(e) = &self.error {
-            list = list.child(text(e.clone()).text_color(t.danger));
+            list = list.child(text(e.clone()).text_size(14.).text_color(t.danger));
         } else if self.loading && self.list.is_empty() {
             list = list.child(div().items_center().p(20.).child(ui::spinner()));
         } else if self.list.is_empty() {
             list = list.child(
                 text("Aucune sauvegarde pour l'instant.")
+                    .text_size(13.)
                     .text_color(t.muted)
-                    .p(8.),
+                    .py(8.),
             );
         } else {
             list = list.children(rows);
@@ -213,10 +218,11 @@ impl Render for Backups {
         div()
             .flex_1()
             .gap(12.)
+            .max_w(px(880.))
             .child(
                 state::card(&t)
                     .gap(10.)
-                    .child(text("Nouvelle sauvegarde").semibold())
+                    .child(text("Nouvelle sauvegarde").text_size(14.).semibold())
                     .child(
                         div()
                             .flex_row()
@@ -233,13 +239,15 @@ impl Render for Backups {
                                 ),
                             )
                             .child(
-                                ui::button(if self.busy {
-                                    "En cours…"
-                                } else {
-                                    "Sauvegarder maintenant"
-                                })
-                                .disabled(self.busy)
-                                .on_click(cx.listener(|this, _, cx| this.take(cx))),
+                                div().child(
+                                    ui::button(if self.busy {
+                                        "En cours…"
+                                    } else {
+                                        "Sauvegarder maintenant"
+                                    })
+                                    .disabled(self.busy)
+                                    .on_click(cx.listener(|this, _, cx| this.take(cx))),
+                                ),
                             ),
                     ),
             )
@@ -248,6 +256,7 @@ impl Render for Backups {
                     .flex_row()
                     .items_center()
                     .justify_between()
+                    .mr(-8.)
                     .child(
                         text(format!("{} sauvegarde(s) sur le VPS", self.list.len()))
                             .text_color(t.muted)

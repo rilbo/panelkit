@@ -266,7 +266,6 @@ impl Render for Login {
                     "Se connecter"
                 })
                 .full_width()
-                .large()
                 .disabled(self.busy)
                 .on_click(cx.listener(|this, _, cx| this.submit(cx))),
             );
@@ -280,12 +279,12 @@ impl Render for Login {
                     .items_center()
                     .justify_center()
                     .p(24.)
-                    .gap(24.)
+                    .gap(20.)
                     .child(
                         div()
                             .items_center()
                             .gap(6.)
-                            .child(text("PanelKit").text_size(34.).bold())
+                            .child(text("PanelKit").text_size(28.).semibold())
                             .child(
                                 text("Ton VPS Game Panel Hostinger, en simple.")
                                     .text_size(15.)
