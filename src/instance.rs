@@ -316,8 +316,7 @@ impl Render for InstanceScreen {
             );
         actions = actions.child(crate::theme::menu_button(cx, "Plus…", true).on_click_menu(more));
 
-        let narrow = matches!(self.section, Section::Settings | Section::Backups);
-        let mut header = div().gap(12.).when(narrow, |d| d.max_w(px(880.))).child(
+        let mut header = div().gap(12.).child(
             div()
                 .flex_row()
                 .flex_wrap()
