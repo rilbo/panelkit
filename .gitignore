@@ -1,0 +1,4 @@
+/target
+.prism-data/
+.DS_Store
+*.part

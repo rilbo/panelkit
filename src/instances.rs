@@ -1,0 +1,313 @@
+//! The server list: one card per instance, refreshed every 5 seconds, with
+//! start / stop / restart and the address to copy.
+
+use crate::login;
+use crate::state::{self, Conn};
+use amp_client::{Instance, Panel};
+use prism::Element;
+use prism::prelude::*;
+use prism::ui::{self, Theme};
+use std::collections::HashSet;
+use std::rc::Rc;
+use std::time::Duration;
+
+pub struct Instances {
+    list: Vec<Instance>,
+    loaded: bool,
+    error: Option<String>,
+    /// Instances with an action in flight (their buttons wait).
+    busy: HashSet<String>,
+}
+
+impl Instances {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let list = cx
+            .try_global::<Conn>()
+            .map(|c| c.instances.clone())
+            .unwrap_or_default();
+        cx.spawn(async move |this, cx| {
+            loop {
+                let Some(panel) = cx.update(|app| state::panel(app)) else {
+                    return;
+                };
+                let res = cx.background(move || panel.instances()).await;
+                let alive = cx.update_entity(&this, |s, cx| s.apply(res, cx));
+                if alive.is_none() {
+                    return;
+                }
+                cx.sleep(Duration::from_secs(5)).await;
+            }
+        })
+        .cancel_on_release();
+        Instances {
+            loaded: !list.is_empty(),
+            list,
+            error: None,
+            busy: HashSet::new(),
+        }
+    }
+
+    fn apply(&mut self, res: Result<Vec<Instance>, amp_client::Error>, cx: &mut Context<Self>) {
+        self.loaded = true;
+        match res {
+            Ok(list) => {
+                self.error = None;
+                cx.update_global(|c: &mut Conn| c.instances = list.clone());
+                self.list = list;
+            }
+            Err(amp_client::Error::Unauthorized) => login::sign_out(cx),
+            Err(e) => self.error = Some(state::describe(&e)),
+        }
+    }
+
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        let Some(panel) = state::panel(cx) else {
+            return;
+        };
+        state::run_bg(cx, move || panel.instances(), |s, r, cx| s.apply(r, cx));
+    }
+
+    fn act(&mut self, inst: Instance, what: Action, cx: &mut Context<Self>) {
+        let Some(panel) = state::panel(cx) else {
+            return;
+        };
+        self.busy.insert(inst.id.clone());
+        let id = inst.id.clone();
+        state::run_bg(
+            cx,
+            move || what.run(&panel, &inst),
+            move |s, r, cx| {
+                s.busy.remove(&id);
+                match r {
+                    Ok(()) => state::toast_ok(cx, what.done()),
+                    Err(e) => state::toast_error(cx, state::describe(&e)),
+                }
+                s.refresh(cx);
+            },
+        );
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Action {
+    Start,
+    Stop,
+    Restart,
+}
+
+impl Action {
+    pub fn run(self, panel: &Panel, inst: &Instance) -> Result<(), amp_client::Error> {
+        match self {
+            Action::Start => state::start_game(panel, inst),
+            Action::Stop => state::stop_game(panel, inst),
+            Action::Restart => state::restart_game(panel, inst),
+        }
+    }
+
+    pub fn done(self) -> &'static str {
+        match self {
+            Action::Start => "Démarrage demandé",
+            Action::Stop => "Arrêt demandé",
+            Action::Restart => "Redémarrage demandé",
+        }
+    }
+}
+
+impl Render for Instances {
+    fn render(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = Theme::of(cx);
+        let host = state::panel(cx).map(|p| p.origin()).unwrap_or_default();
+        let mut body = scroll().p(24.).gap(20.).child(
+            div()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(12.)
+                .child(
+                    div()
+                        .gap(2.)
+                        .child(text("Mes serveurs").text_size(26.).bold())
+                        .child(
+                            text(host.replace("https://", ""))
+                                .text_size(13.)
+                                .text_color(t.muted),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_row()
+                        .gap(8.)
+                        .child(
+                            ui::button("Actualiser")
+                                .secondary()
+                                .on_click(cx.listener(|this, _, cx| this.refresh(cx))),
+                        )
+                        .child(ui::button("Nouveau serveur").link("/servers/new"))
+                        .child(ui::button("Déconnexion").ghost().on_click(Rc::new(
+                            |_: &ClickEvent, app: &mut App| login::sign_out(app),
+                        ))),
+                ),
+        );
+        if let Some(err) = &self.error {
+            body = body.child(
+                state::card(&t).child(text(err.clone()).text_color(t.danger).text_size(14.)),
+            );
+        }
+        if !self.loaded {
+            body = body.child(
+                div()
+                    .items_center()
+                    .p(40.)
+                    .child(ui::spinner().label("Chargement des serveurs…")),
+            );
+        } else if self.list.is_empty() && self.error.is_none() {
+            body = body.child(
+                state::card(&t)
+                    .items_center()
+                    .gap(10.)
+                    .p(32.)
+                    .child(
+                        text("Aucun serveur pour l'instant")
+                            .text_size(18.)
+                            .semibold(),
+                    )
+                    .child(
+                        text("Crée ton premier serveur de jeu : Minecraft, Valheim, Palworld…")
+                            .text_color(t.muted),
+                    )
+                    .child(ui::button("Créer un serveur").link("/servers/new")),
+            );
+        } else {
+            let cards: Vec<Element> = self.list.iter().map(|i| self.card(i, cx)).collect();
+            body = body.child(
+                div()
+                    .grid()
+                    .grid_cols(vec![auto_fill(minmax(px(320.), fr(1.)))])
+                    .gap(16.)
+                    .children(cards),
+            );
+        }
+        screen("Mes serveurs").bare().bg(t.background).child(body)
+    }
+}
+
+impl Instances {
+    fn card(&self, inst: &Instance, cx: &mut Context<Self>) -> Element {
+        let t = Theme::of(cx);
+        let (label, tone) = state::state_label(inst.app_state, inst.running);
+        let busy = self.busy.contains(&inst.id) || inst.app_state.is_transitioning();
+        let game = if inst.module_display_name.is_empty() {
+            inst.module.clone()
+        } else {
+            inst.module_display_name.clone()
+        };
+        let mut gauges = div().flex_row().gap(14.);
+        if inst.running {
+            if let Some(m) = inst.metrics.get("CPU Usage") {
+                gauges = gauges.child(state::gauge(
+                    cx,
+                    "CPU",
+                    format!("{:.0} %", m.raw_value),
+                    m.fraction(),
+                ));
+            }
+            if let Some(m) = inst.metrics.get("Memory Usage") {
+                gauges = gauges.child(state::gauge(
+                    cx,
+                    "RAM",
+                    state::mb(m.raw_value),
+                    m.fraction(),
+                ));
+            }
+            if let Some(m) = inst.metrics.get("Active Users") {
+                gauges = gauges.child(state::gauge(
+                    cx,
+                    "Joueurs",
+                    format!("{:.0}/{:.0}", m.raw_value, m.max_value),
+                    m.fraction(),
+                ));
+            }
+        }
+        let path = format!("/servers/{}", inst.id);
+        let (i1, i2, i3) = (inst.clone(), inst.clone(), inst.clone());
+        let running = inst.running && inst.app_state.is_running();
+        let mut actions = div().flex_row().flex_wrap().gap(8.);
+        if running {
+            actions = actions
+                .child(
+                    ui::button("Arrêter")
+                        .secondary()
+                        .small()
+                        .disabled(busy)
+                        .on_click(
+                            cx.listener(move |this, _, cx| this.act(i1.clone(), Action::Stop, cx)),
+                        ),
+                )
+                .child(
+                    ui::button("Redémarrer")
+                        .secondary()
+                        .small()
+                        .disabled(busy)
+                        .on_click(cx.listener(move |this, _, cx| {
+                            this.act(i2.clone(), Action::Restart, cx)
+                        })),
+                );
+        } else {
+            actions =
+                actions.child(ui::button("Démarrer").small().disabled(busy).on_click(
+                    cx.listener(move |this, _, cx| this.act(i3.clone(), Action::Start, cx)),
+                ));
+        }
+        actions = actions
+            .child(div().flex_1())
+            .child(ui::button("Gérer").small().ghost().link(path.clone()));
+
+        let mut card = state::card(&t).gap(14.).child(
+            div()
+                .flex_row()
+                .items_start()
+                .justify_between()
+                .gap(8.)
+                .child(
+                    div()
+                        .flex_1()
+                        .gap(2.)
+                        .child(
+                            text(inst.label().to_string())
+                                .text_size(18.)
+                                .semibold()
+                                .truncate(),
+                        )
+                        .child(text(game).text_size(13.).text_color(t.muted)),
+                )
+                .child(state::pill(cx, label, tone)),
+        );
+        if let Some(addr) = inst.game_address() {
+            card = card.child(
+                div()
+                    .flex_row()
+                    .items_center()
+                    .gap(8.)
+                    .px(10.)
+                    .py(6.)
+                    .rounded(8.)
+                    .bg(t.surface_alt)
+                    .child(
+                        text(addr.to_string())
+                            .font_mono()
+                            .text_size(13.)
+                            .flex_1()
+                            .truncate(),
+                    )
+                    .child(
+                        ui::button("Copier")
+                            .small()
+                            .ghost()
+                            .copy_on_click(addr.to_string()),
+                    ),
+            );
+        }
+        card.child(gauges).child(actions).into_element()
+    }
+}

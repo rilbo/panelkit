@@ -1,0 +1,14 @@
+[app]
+name = "PanelKit"
+package = "panelkit"
+bundle_id = "io.github.panelkit.app"
+version = "0.1.0"
+icon = "icon.png"
+category = "public.app-category.developer-tools"
+description = "A friendly desktop app for the Hostinger VPS Game Panel (CubeCoders AMP)."
+
+[windows]
+publisher = "PanelKit contributors"
+
+[macos]
+deployment_target = "13.0"

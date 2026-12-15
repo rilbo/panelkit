@@ -1,0 +1,10 @@
+[tools]
+rust = { version = "1.99", targets = "aarch64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim,aarch64-linux-android" }
+# Android: java = "temurin-21", android-sdk = "23.0", "cargo:cargo-ndk" = "4.1.2" (see Prism's README)
+
+[tasks]
+web = "prism dev web"
+macos = "prism dev macos"
+ios = "prism dev ios"
+android = "prism dev android"
+windows = "prism dev windows"
