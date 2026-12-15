@@ -132,22 +132,41 @@ impl Render for Console {
             .filter(|l| q.is_empty() || l.contents.to_lowercase().contains(&q))
             .map(|l| {
                 let color = match l.kind.as_str() {
-                    "Input" => t.accent,
-                    "Log" if l.contents.contains("WARN") => rgb(0xB45309),
-                    "Log" if l.contents.contains("ERROR") => rgb(0xB91C1C),
-                    "Log" => rgb(0x8A8A93),
-                    "Error" => t.danger,
-                    "Chat" => rgb(0x38BDF8),
-                    "Join" | "Leave" => rgb(0x22C55E),
-                    _ if l.contents.contains("WARN") => rgb(0xF59E0B),
+                    "Input" => adaptive(rgb(0x6E56CF), rgb(0xB39DFF)),
                     _ if l.contents.contains("ERROR") => t.danger,
-                    _ => rgb(0xD4D4D8),
+                    _ if l.contents.contains("WARN") => crate::theme::warning(),
+                    "Log" => adaptive(rgb(0x51515C), rgb(0xA9A9B4)),
+                    "Error" => t.danger,
+                    "Chat" => adaptive(rgb(0x0369A1), rgb(0x38BDF8)),
+                    "Join" | "Leave" => t.success,
+                    _ => t.text,
                 };
                 let line = if l.kind == "Chat" && !l.source.is_empty() {
                     format!("<{}> {}", l.source, l.contents)
                 } else {
                     l.contents.clone()
                 };
+                // Plain server lines: the "[time] [thread/LEVEL] [logger]: " prefix
+                // recedes so the message reads first.
+                let plain = matches!(l.kind.as_str(), "Log" | "Console")
+                    && !l.contents.contains("ERROR")
+                    && !l.contents.contains("WARN");
+                if let Some(i) = line.rfind("]: ").filter(|_| plain) {
+                    let (head, msg) = line.split_at(i + 3);
+                    return rich_text([
+                        span(head.to_string())
+                            .font_mono()
+                            .text_size(12.)
+                            .text_color(adaptive(rgb(0x74747F), rgb(0x81818D))),
+                        span(msg.to_string())
+                            .font_mono()
+                            .text_size(12.)
+                            .text_color(t.text),
+                    ])
+                    .font_mono()
+                    .text_size(12.)
+                    .into_element();
+                }
                 text(line)
                     .font_mono()
                     .text_size(12.)
@@ -160,16 +179,15 @@ impl Render for Console {
             .id("console-log")
             .flex_1()
             .min_h(px(240.))
-            .p(12.)
-            .gap(2.)
-            .rounded(10.)
-            .bg(rgb(0x0B0B10))
+            .px(12.)
+            .py(4.)
+            .gap(6.)
             .when(empty, |s| {
                 s.child(
                     text("Les nouvelles lignes du serveur apparaissent ici. Tape une commande en bas (sans le /).")
                         .font_mono()
                         .text_size(12.)
-                        .text_color(rgb(0x71717A)),
+                        .text_color(t.muted),
                 )
             })
             .children(rows);
@@ -180,7 +198,7 @@ impl Render for Console {
                 let cmd = cmd.to_string();
                 ui::button(*label)
                     .small()
-                    .secondary()
+                    .ghost()
                     .hint(format!("Envoie « {cmd} »"))
                     .on_click(cx.listener(move |this, _, cx| this.send(cmd.clone(), cx)))
                     .into_element()
@@ -196,38 +214,61 @@ impl Render for Console {
                     .flex_wrap()
                     .items_center()
                     .gap(8.)
-                    .children(shortcuts)
+                    .child(
+                        div()
+                            .flex_row()
+                            .flex_wrap()
+                            .gap(4.)
+                            .ml(-8.)
+                            .children(shortcuts),
+                    )
                     .child(div().flex_1())
                     .child(
-                        text_input()
-                            .w(px(200.))
-                            .value(self.filter.clone())
-                            .placeholder("Filtrer les lignes")
-                            .leading_icon("magnifyingglass")
-                            .on_input(
-                                cx.listener(|this, e: &InputEvent, _| {
-                                    this.filter = e.value.clone()
+                        div()
+                            .flex_row()
+                            .items_center()
+                            .gap(8.)
+                            .child(
+                                text_input()
+                                    .text_size(14.)
+                                    .w(px(200.))
+                                    .value(self.filter.clone())
+                                    .placeholder("Filtrer les lignes")
+                                    .leading_icon("magnifyingglass")
+                                    .on_input(cx.listener(|this, e: &InputEvent, _| {
+                                        this.filter = e.value.clone()
+                                    })),
+                            )
+                            .child(ui::switch("Défilement auto", self.follow).on_change(
+                                cx.listener(|this, e: &ChangeEvent, cx| {
+                                    this.follow = e.checked();
+                                    if this.follow {
+                                        cx.scroll_to("console-log", 0., f32::MAX, false);
+                                    }
                                 }),
+                            ))
+                            .child(
+                                div().mr(-8.).child(
+                                    ui::button("Effacer")
+                                        .small()
+                                        .ghost()
+                                        .on_click(cx.listener(|this, _, _| this.lines.clear())),
+                                ),
                             ),
-                    )
-                    .child(
-                        ui::switch("Défilement auto", self.follow).on_change(cx.listener(
-                            |this, e: &ChangeEvent, cx| {
-                                this.follow = e.checked();
-                                if this.follow {
-                                    cx.scroll_to("console-log", 0., f32::MAX, false);
-                                }
-                            },
-                        )),
-                    )
-                    .child(
-                        ui::button("Effacer")
-                            .small()
-                            .ghost()
-                            .on_click(cx.listener(|this, _, _| this.lines.clear())),
                     ),
             )
-            .child(log)
+            .child(
+                div()
+                    .flex_1()
+                    .flex_col()
+                    .rounded(12.)
+                    .clip()
+                    .py(8.)
+                    .bg(t.surface)
+                    .border(1.)
+                    .border_color(t.border)
+                    .child(log),
+            )
             .child(
                 div()
                     .flex_row()
@@ -235,6 +276,10 @@ impl Render for Console {
                     .gap(8.)
                     .child(
                         text_input()
+                            .text_size(13.)
+                            .border(1.)
+                            .rounded(8.)
+                            .border_color(crate::theme::field_border())
                             .flex_1()
                             .font_mono()
                             .value(self.draft.clone())
