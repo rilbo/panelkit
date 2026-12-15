@@ -7,6 +7,7 @@ use amp_client::{Instance, Panel};
 use prism::Element;
 use prism::prelude::*;
 use prism::ui::{self, Theme};
+use rust_i18n::t;
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::Duration;
@@ -104,12 +105,13 @@ impl Action {
         }
     }
 
-    pub fn done(self) -> &'static str {
+    pub fn done(self) -> String {
         match self {
-            Action::Start => "Démarrage demandé",
-            Action::Stop => "Arrêt demandé",
-            Action::Restart => "Redémarrage demandé",
+            Action::Start => t!("servers.start_requested"),
+            Action::Stop => t!("servers.stop_requested"),
+            Action::Restart => t!("servers.restart_requested"),
         }
+        .into_owned()
     }
 }
 
@@ -127,7 +129,7 @@ impl Render for Instances {
                 .child(
                     div()
                         .gap(2.)
-                        .child(text("Mes serveurs").text_size(20.).semibold())
+                        .child(text(t!("servers.title")).text_size(20.).semibold())
                         .child(
                             text(host.replace("https://", ""))
                                 .text_size(13.)
@@ -140,12 +142,12 @@ impl Render for Instances {
                         .gap(8.)
                         .mr(-8.)
                         .child(
-                            ui::button("Actualiser")
+                            ui::button(t!("common.refresh"))
                                 .ghost()
                                 .on_click(cx.listener(|this, _, cx| this.refresh(cx))),
                         )
-                        .child(ui::button("Nouveau serveur").link("/servers/new"))
-                        .child(ui::button("Déconnexion").ghost().on_click(Rc::new(
+                        .child(ui::button(t!("servers.new")).link("/servers/new"))
+                        .child(ui::button(t!("servers.sign_out")).ghost().on_click(Rc::new(
                             |_: &ClickEvent, app: &mut App| login::sign_out(app),
                         ))),
                 ),
@@ -160,7 +162,7 @@ impl Render for Instances {
                 div()
                     .items_center()
                     .p(40.)
-                    .child(ui::spinner().label("Chargement des serveurs…")),
+                    .child(ui::spinner().label(t!("servers.loading"))),
             );
         } else if self.list.is_empty() && self.error.is_none() {
             body = body.child(
@@ -168,17 +170,13 @@ impl Render for Instances {
                     .items_center()
                     .gap(10.)
                     .p(32.)
+                    .child(text(t!("servers.empty_title")).text_size(18.).semibold())
                     .child(
-                        text("Aucun serveur pour l'instant")
-                            .text_size(18.)
-                            .semibold(),
-                    )
-                    .child(
-                        text("Crée ton premier serveur de jeu : Minecraft, Valheim, Palworld…")
+                        text(t!("servers.empty_body"))
                             .text_size(14.)
                             .text_color(t.muted),
                     )
-                    .child(ui::button("Créer un serveur").link("/servers/new")),
+                    .child(ui::button(t!("servers.create")).link("/servers/new")),
             );
         } else {
             let cards: Vec<Element> = self.list.iter().map(|i| self.card(i, cx)).collect();
@@ -190,7 +188,10 @@ impl Render for Instances {
                     .children(cards),
             );
         }
-        screen("Mes serveurs").bare().bg(t.background).child(body)
+        screen(t!("servers.title"))
+            .bare()
+            .bg(t.background)
+            .child(body)
     }
 }
 
@@ -209,15 +210,15 @@ impl Instances {
             if let Some(m) = inst.metrics.get("CPU Usage") {
                 gauges = gauges.child(state::gauge(
                     cx,
-                    "CPU",
-                    format!("{:.0} %", m.raw_value),
+                    &t!("common.gauge.cpu"),
+                    state::percent(m.raw_value),
                     m.fraction(),
                 ));
             }
             if let Some(m) = inst.metrics.get("Memory Usage") {
                 gauges = gauges.child(state::gauge(
                     cx,
-                    "RAM",
+                    &t!("common.gauge.ram"),
                     state::mb(m.raw_value),
                     m.fraction(),
                 ));
@@ -225,7 +226,7 @@ impl Instances {
             if let Some(m) = inst.metrics.get("Active Users") {
                 gauges = gauges.child(state::gauge(
                     cx,
-                    "Joueurs",
+                    &t!("common.gauge.players"),
                     format!("{:.0}/{:.0}", m.raw_value, m.max_value),
                     m.fraction(),
                 ));
@@ -238,7 +239,7 @@ impl Instances {
         if running {
             actions = actions
                 .child(
-                    ui::button("Arrêter")
+                    ui::button(t!("common.stop"))
                         .ghost()
                         .small()
                         .disabled(busy)
@@ -247,7 +248,7 @@ impl Instances {
                         ),
                 )
                 .child(
-                    ui::button("Redémarrer")
+                    ui::button(t!("common.restart"))
                         .ghost()
                         .small()
                         .disabled(busy)
@@ -256,14 +257,21 @@ impl Instances {
                         })),
                 );
         } else {
-            actions =
-                actions.child(ui::button("Démarrer").small().disabled(busy).on_click(
-                    cx.listener(move |this, _, cx| this.act(i3.clone(), Action::Start, cx)),
-                ));
+            actions = actions.child(
+                ui::button(t!("common.start"))
+                    .small()
+                    .disabled(busy)
+                    .on_click(
+                        cx.listener(move |this, _, cx| this.act(i3.clone(), Action::Start, cx)),
+                    ),
+            );
         }
-        actions = actions
-            .child(div().flex_1())
-            .child(ui::button("Gérer").small().secondary().link(path.clone()));
+        actions = actions.child(div().flex_1()).child(
+            ui::button(t!("servers.manage"))
+                .small()
+                .secondary()
+                .link(path.clone()),
+        );
 
         let mut card = state::card(&t).gap(14.).child(
             div()
@@ -283,7 +291,7 @@ impl Instances {
                         )
                         .child(text(game).text_size(13.).text_color(t.muted)),
                 )
-                .child(state::pill(cx, label, tone)),
+                .child(state::pill(cx, &label, tone)),
         );
         if let Some(addr) = inst.game_address() {
             card = card.child(
@@ -300,7 +308,7 @@ impl Instances {
                             .truncate(),
                     )
                     .child(
-                        ui::button("Copier")
+                        ui::button(t!("common.copy"))
                             .small()
                             .ghost()
                             .copy_on_click(addr.to_string()),

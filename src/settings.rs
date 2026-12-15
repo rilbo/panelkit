@@ -6,6 +6,7 @@ use amp_client::{InstanceApi, Setting};
 use prism::Element;
 use prism::prelude::*;
 use prism::ui::{self, Theme};
+use rust_i18n::t;
 use std::collections::BTreeMap;
 
 pub struct Settings {
@@ -93,7 +94,14 @@ impl Settings {
                 let mut failed = Vec::new();
                 for (node, value) in &changes {
                     if let Err(e) = api.set_config(node, value) {
-                        failed.push(format!("{node} : {}", state::describe(&e)));
+                        failed.push(
+                            t!(
+                                "settings.failed_item",
+                                node = node,
+                                error = state::describe(&e)
+                            )
+                            .into_owned(),
+                        );
                     }
                 }
                 failed
@@ -105,19 +113,13 @@ impl Settings {
                     state::toast_ok(
                         cx,
                         if restart {
-                            "Réglages enregistrés. Redémarre le serveur pour les appliquer."
+                            t!("settings.saved_restart")
                         } else {
-                            "Réglages enregistrés"
+                            t!("settings.saved")
                         },
                     );
                 } else {
-                    state::toast_error(
-                        cx,
-                        format!(
-                            "Certains réglages n'ont pas été enregistrés :\n{}",
-                            failed.join("\n")
-                        ),
-                    );
+                    state::toast_error(cx, t!("settings.some_failed", list = failed.join("\n")));
                 }
                 s.load(cx);
             },
@@ -236,7 +238,7 @@ impl Render for Settings {
             return div()
                 .items_center()
                 .p(30.)
-                .child(ui::spinner().label("Chargement des réglages…"));
+                .child(ui::spinner().label(t!("settings.loading")));
         }
         if let Some(e) = &self.error {
             return div()
@@ -298,14 +300,14 @@ impl Render for Settings {
                                             .child(text(s.name.clone()).text_size(14.))
                                             .when(changed, |d| {
                                                 d.child(
-                                                    text("modifié")
+                                                    text(t!("settings.modified"))
                                                         .text_size(11.)
                                                         .text_color(t.accent),
                                                 )
                                             })
                                             .when(s.requires_restart, |d| {
                                                 d.child(
-                                                    text("redémarrage")
+                                                    text(t!("settings.needs_restart"))
                                                         .text_size(11.)
                                                         .text_color(t.muted),
                                                 )
@@ -327,7 +329,7 @@ impl Render for Settings {
                     .gap(0.)
                     .child(
                         text(if name.is_empty() {
-                            "Général".to_string()
+                            t!("settings.general").into_owned()
                         } else {
                             name.clone()
                         })
@@ -342,7 +344,7 @@ impl Render for Settings {
 
         let pages_picker = picker(self.pages.clone(), Some(self.page))
             .text_size(14.)
-            .accessibility_label("Page de réglages")
+            .accessibility_label(t!("settings.page_picker"))
             .on_change(cx.listener(|this, e: &ChangeEvent, _| this.page = e.index()));
         let n = self.draft.len();
         div()
@@ -361,7 +363,7 @@ impl Render for Settings {
                             .text_size(14.)
                             .w(px(240.))
                             .value(self.query.clone())
-                            .placeholder("Rechercher un réglage")
+                            .placeholder(t!("settings.search"))
                             .leading_icon("magnifyingglass")
                             .on_input(
                                 cx.listener(|this, e: &InputEvent, _| this.query = e.value.clone()),
@@ -370,18 +372,18 @@ impl Render for Settings {
                     .child(div().flex_1())
                     .when(n > 0, |d| {
                         d.child(
-                            ui::button("Annuler")
+                            ui::button(t!("common.cancel"))
                                 .secondary()
                                 .on_click(cx.listener(|this, _, _| this.draft.clear())),
                         )
                     })
                     .child(
                         ui::button(if self.saving {
-                            "Enregistrement…".to_string()
+                            t!("settings.saving")
                         } else if n > 0 {
-                            format!("Enregistrer ({n})")
+                            t!("settings.save_count", n = n)
                         } else {
-                            "Enregistrer".to_string()
+                            t!("settings.save")
                         })
                         .when(n == 0, |b| b.secondary())
                         .disabled(n == 0 || self.saving)
@@ -396,7 +398,7 @@ impl Render for Settings {
                     .gap(12.)
                     .when(cards.is_empty(), |s| {
                         s.child(
-                            text("Aucun réglage ne correspond.")
+                            text(t!("settings.no_match"))
                                 .text_size(14.)
                                 .text_color(t.muted)
                                 .p(12.),

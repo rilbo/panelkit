@@ -7,6 +7,8 @@
 //! - `/servers`        the instances, with start / stop / restart
 //! - `/servers/new`    create an instance (a sheet)
 //! - `/servers/:id`    one instance: console, files, settings, backups
+//!
+//! Every string people see comes from `locales/<lang>.yml` through `t!`.
 
 mod backups;
 mod console;
@@ -22,11 +24,18 @@ mod theme;
 use prism::prelude::*;
 use prism::ui;
 
+// The translations, built into the binary. A missing key falls back to English.
+rust_i18n::i18n!("locales", fallback = "en");
+
 /// The app (`main.rs` calls it).
 pub fn run() {
+    let lang = pick_locale();
+    rust_i18n::set_locale(&lang);
     let (w, h) = dev_size().unwrap_or((1120., 760.));
     Application::new()
         .title("PanelKit")
+        // Prism's own texts (the "‹ Back" button, dialogs) follow the same language.
+        .locale(&lang)
         .size(w, h)
         .min_size(760., 560.)
         .assets(concat!(env!("CARGO_MANIFEST_DIR"), "/assets"))
@@ -46,6 +55,25 @@ pub fn run() {
         });
 }
 
+/// The UI language: PANELKIT_LANG (e.g. `fr`, `en`) or else the system's, when a
+/// `locales/<lang>.yml` exists for it (`fr-FR` → `fr`); English otherwise.
+fn pick_locale() -> String {
+    let wanted = std::env::var("PANELKIT_LANG")
+        .ok()
+        .or_else(sys_locale::get_locale)
+        .unwrap_or_default();
+    let lang = wanted
+        .split(['-', '_', '.'])
+        .next()
+        .unwrap_or("")
+        .to_lowercase();
+    if rust_i18n::available_locales!().contains(&lang.as_str()) {
+        lang
+    } else {
+        "en".into()
+    }
+}
+
 /// Development only: PANELKIT_DEV_SIZE=1440x900 sets the window size (screenshots).
 fn dev_size() -> Option<(f32, f32)> {
     if !cfg!(debug_assertions) {
@@ -57,3 +85,48 @@ fn dev_size() -> Option<(f32, f32)> {
 }
 
 prism::android_main!(run);
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    /// Every key of a locale file, nested maps flattened to `a.b.c`.
+    fn keys(file: &str) -> BTreeSet<String> {
+        fn walk(prefix: &str, v: &serde_yaml::Value, out: &mut BTreeSet<String>) {
+            match v {
+                serde_yaml::Value::Mapping(m) => {
+                    for (k, v) in m {
+                        let k = k.as_str().expect("locale keys are strings");
+                        let path = if prefix.is_empty() {
+                            k.to_string()
+                        } else {
+                            format!("{prefix}.{k}")
+                        };
+                        walk(&path, v, out);
+                    }
+                }
+                _ => {
+                    out.insert(prefix.to_string());
+                }
+            }
+        }
+        let path = format!("{}/locales/{file}", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(&path).expect("locale file");
+        let root: serde_yaml::Value = serde_yaml::from_str(&text).expect("valid YAML");
+        let mut out = BTreeSet::new();
+        walk("", &root, &mut out);
+        out
+    }
+
+    #[test]
+    fn locales_have_the_same_keys() {
+        let (en, fr) = (keys("en.yml"), keys("fr.yml"));
+        assert!(!en.is_empty());
+        let only_en: Vec<_> = en.difference(&fr).collect();
+        let only_fr: Vec<_> = fr.difference(&en).collect();
+        assert!(
+            only_en.is_empty() && only_fr.is_empty(),
+            "missing in fr.yml: {only_en:?}; missing in en.yml: {only_fr:?}"
+        );
+    }
+}

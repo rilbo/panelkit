@@ -1,11 +1,12 @@
 //! Create a server: search the panel's ~300 games, pick one, name it.
-//! AMP then downloads and installs the server ("Installation…" in the list).
+//! AMP then downloads and installs the server ("Installing…" in the list).
 
 use crate::state;
 use amp_client::{AppSpec, PostCreate, Target};
 use prism::Element;
 use prism::prelude::*;
 use prism::ui::{self, Theme};
+use rust_i18n::t;
 
 /// Games most people look for first, shown before searching.
 const POPULAR: [&str; 8] = [
@@ -98,7 +99,7 @@ impl Create {
             .or(self.targets.first())
             .cloned()
         else {
-            self.error = Some("Ce panel ne permet pas de créer d'instance.".into());
+            self.error = Some(t!("new_server.no_target").into_owned());
             return;
         };
         let name = if self.name.trim().is_empty() {
@@ -120,7 +121,7 @@ impl Create {
                 s.creating = false;
                 match r {
                     Ok(()) => {
-                        state::toast_ok(cx, "Serveur créé : l'installation continue sur le VPS.");
+                        state::toast_ok(cx, t!("new_server.created"));
                         cx.navigate_root("/servers");
                     }
                     Err(e) => s.error = Some(state::describe(&e)),
@@ -136,9 +137,9 @@ impl Render for Create {
         let mut body = scroll().p(24.).gap(18.).child(
             div()
                 .gap(4.)
-                .child(text("Nouveau serveur").text_size(20.).semibold())
+                .child(text(t!("new_server.title")).text_size(20.).semibold())
                 .child(
-                    text("Choisis un jeu : le panel télécharge et installe le serveur pour toi.")
+                    text(t!("new_server.subtitle"))
                         .text_size(14.)
                         .text_color(t.muted),
                 ),
@@ -149,12 +150,12 @@ impl Render for Create {
             );
         }
         if self.loading {
-            return screen("Nouveau serveur").bg(t.background).child(
+            return screen(t!("new_server.title")).bg(t.background).child(
                 body.child(
                     div()
                         .items_center()
                         .p(40.)
-                        .child(ui::spinner().label("Chargement des jeux…")),
+                        .child(ui::spinner().label(t!("new_server.loading"))),
                 ),
             );
         }
@@ -179,14 +180,14 @@ impl Render for Create {
                                 ),
                         )
                         .child(
-                            ui::button("Changer de jeu")
+                            ui::button(t!("new_server.change_game"))
                                 .ghost()
                                 .small()
                                 .on_click(cx.listener(|this, _, _| this.selected = None)),
                         ),
                 )
                 .child(
-                    ui::text_field("Nom du serveur", &self.name)
+                    ui::text_field(t!("new_server.name"), &self.name)
                         .placeholder(app.label().to_string())
                         .on_input(
                             cx.listener(|this, e: &InputEvent, _| this.name = e.value.clone()),
@@ -194,28 +195,27 @@ impl Render for Create {
                         .on_submit(cx.listener(|this, _, cx| this.create(cx))),
                 )
                 .child(
-                    ui::switch("Démarrer le serveur une fois installé", self.start_after)
-                        .on_change(
-                            cx.listener(|this, e: &ChangeEvent, _| this.start_after = e.checked()),
-                        ),
+                    ui::switch(t!("new_server.start_after"), self.start_after).on_change(
+                        cx.listener(|this, e: &ChangeEvent, _| this.start_after = e.checked()),
+                    ),
                 )
                 .child(
                     ui::button(if self.creating {
-                        "Création…"
+                        t!("new_server.creating")
                     } else {
-                        "Créer le serveur"
+                        t!("new_server.create")
                     })
                     .disabled(self.creating)
                     .on_click(cx.listener(|this, _, cx| this.create(cx))),
                 );
             if !app.author.is_empty() {
                 card = card.child(
-                    text(format!("Configuration fournie par {}", app.author))
+                    text(t!("new_server.provided_by", author = app.author))
                         .text_size(11.)
                         .text_color(t.muted),
                 );
             }
-            return screen("Nouveau serveur")
+            return screen(t!("new_server.title"))
                 .bg(t.background)
                 .child(body.child(card));
         }
@@ -270,7 +270,7 @@ impl Render for Create {
                     text_input()
                         .text_size(14.)
                         .value(self.query.clone())
-                        .placeholder(format!("Rechercher parmi {} jeux…", self.apps.len()))
+                        .placeholder(t!("new_server.search", n = self.apps.len()))
                         .leading_icon("magnifyingglass")
                         .autofocus()
                         .on_input(
@@ -283,9 +283,11 @@ impl Render for Create {
                     .gap(8.)
                     .child(
                         text(if self.query.trim().is_empty() {
-                            "Populaires".to_string()
+                            t!("new_server.popular")
+                        } else if count == 1 {
+                            t!("new_server.results_one", n = count)
                         } else {
-                            format!("{count} résultat(s)")
+                            t!("new_server.results_other", n = count)
                         })
                         .text_size(13.)
                         .text_color(t.muted),
@@ -299,6 +301,6 @@ impl Render for Create {
                             .children(rows),
                     ),
             );
-        screen("Nouveau serveur").bg(t.background).child(body)
+        screen(t!("new_server.title")).bg(t.background).child(body)
     }
 }
