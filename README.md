@@ -4,7 +4,9 @@ A friendly desktop app to manage the **Hostinger VPS Game Panel** — the
 CubeCoders AMP panel Hostinger installs on its game VPS plans — without the
 web interface.
 
-<p align="center"><img src="icon.png" width="128" alt="PanelKit icon"></p>
+<p align="center"><img src="docs/social-preview.png" width="800" alt="PanelKit: the instance list with six game servers"></p>
+
+<p align="center"><a href="https://raw.githubusercontent.com/rilbo/panelkit/media/panelkit-en.mp4">▶ Watch the 40-second tour</a> · <a href="https://raw.githubusercontent.com/rilbo/panelkit/media/panelkit-fr.mp4">version française</a></p>
 
 > Unofficial. Not affiliated with Hostinger or CubeCoders. It talks to your
 > panel through AMP's own API, with your panel account.
@@ -15,11 +17,11 @@ web interface.
   password (two-factor codes supported). "Stay signed in" keeps AMP's
   *remember token* in the system's secure storage (Keychain on macOS,
   Credential Manager on Windows), never your password.
-- **Servers**: every instance with its state, address (one click to copy),
+- **Instances**: every instance with its state, address (one click to copy),
   CPU, RAM, players; start, stop, restart. Refreshed every 5 seconds.
-- **New server**: search the ~300 games the panel supports (Minecraft,
+- **New instance**: search the ~300 games the panel supports (Minecraft,
   Palworld, Valheim, Terraria…), name it, create it.
-- **One server**:
+- **One instance**:
   - **Console**: live log (the end of `logs/latest.log` on open), commands
     with history (↑/↓), one-click shortcuts (`list`, `save-all`, whitelist).
   - **Files**: browse, **drag files from your desktop to upload them**
@@ -28,9 +30,23 @@ web interface.
   - **Settings**: all of AMP's settings by page and group, searchable; edits
     are kept as a draft and saved together.
   - **Backups**: take, restore, delete.
-  - Update the game, kill a stuck server, delete the server.
+  - Update the game, kill a stuck instance, delete the instance.
+- **English and French**, following the system language.
 
-## Download / build
+## Install
+
+1. Download the latest `PanelKit-<version>-macos.dmg` from
+   [Releases](https://github.com/rilbo/panelkit/releases) (one universal build
+   for Apple silicon and Intel Macs, macOS 13 or later).
+2. Open it and drag **PanelKit** to **Applications**.
+3. First launch: the app is not notarized by Apple yet, so macOS blocks it
+   once. Open **System Settings → Privacy & Security**, scroll down and click
+   **Open Anyway** next to PanelKit. (Or, in Terminal:
+   `xattr -dr com.apple.quarantine /Applications/PanelKit.app`.)
+
+Windows builds are next.
+
+## Build from source
 
 PanelKit is written in Rust with [Prism](https://github.com/0xtlt/prismsdk)
 (native AppKit on macOS, WinUI on Windows).
@@ -75,11 +91,21 @@ Debug builds can sign in and open a screen on their own, to iterate on the UI:
 `PANELKIT_DEV_OPEN=/servers/<instance id>`, `PANELKIT_DEV_SECTION=0..3`.
 Release builds ignore them.
 
+## Languages
+
+The interface follows the system language: English and French today.
+`PANELKIT_LANG=fr` (or `en`) forces one. Adding a language is one file:
+see [CONTRIBUTING.md](CONTRIBUTING.md#translations).
+
+## Contributing
+
+Bug reports, ideas, translations and pull requests are welcome: start with
+[CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems privately
+(see [SECURITY.md](SECURITY.md)).
+
 ## Status
 
 0.1, tested against AMP 2.8 on a Hostinger VPS Game Panel, on macOS.
-Windows builds are next. The interface is in French for now; English and
-other languages are planned (contributions welcome).
 
 ## License
 
