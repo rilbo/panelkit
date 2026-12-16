@@ -1,11 +1,14 @@
 //! Shared state (the signed-in panel, the last instance list) and small
 //! formatting helpers.
 
+use crate::instances::Action;
 use amp_client::{AppState, Error, Instance, Panel};
 use prism::Div;
 use prism::prelude::*;
 use prism::ui::{self, Theme};
 use rust_i18n::t;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 /// The signed-in panel, set by the sign-in screen.
 #[derive(Default)]
@@ -13,6 +16,113 @@ pub struct Conn {
     pub panel: Option<Panel>,
     /// The last instance list, so a detail screen can open at once.
     pub instances: Vec<Instance>,
+    /// What an instance said itself, and when (its screen asks every 1.5 s).
+    /// The panel's list can lag several seconds behind it.
+    live: HashMap<String, (AppState, Instant)>,
+    /// Start / stop / restart asked for, until the state moves.
+    pending: HashMap<String, Pending>,
+}
+
+struct Pending {
+    action: Action,
+    /// The state when it was asked for: once it changes, the action shows.
+    from: (AppState, bool),
+    at: Instant,
+}
+
+/// How long an instance's own word beats the panel's list.
+const LIVE_FOR: Duration = Duration::from_secs(10);
+/// How long an action shows before we trust the list again.
+const PENDING_FOR: Duration = Duration::from_secs(60);
+
+/// The freshest known state and whether the instance itself is on.
+fn observed(
+    live: &HashMap<String, (AppState, Instant)>,
+    inst: &Instance,
+    now: Instant,
+) -> (AppState, bool) {
+    match live.get(&inst.id) {
+        Some((s, at)) if now.duration_since(*at) < LIVE_FOR => (*s, true),
+        _ => (inst.app_state, inst.running),
+    }
+}
+
+/// The state to show and whether the instance is on: an action just asked
+/// for, else what the instance said in the last seconds, else the list.
+pub fn shown(cx: &App, inst: &Instance) -> (AppState, bool) {
+    match cx.try_global::<Conn>() {
+        Some(c) => shown_in(c, inst, Instant::now()),
+        None => (inst.app_state, inst.running),
+    }
+}
+
+fn shown_in(c: &Conn, inst: &Instance, now: Instant) -> (AppState, bool) {
+    match c.pending.get(&inst.id) {
+        Some(p) if now.duration_since(p.at) < PENDING_FOR => (p.action.leads_to(), true),
+        _ => observed(&c.live, inst, now),
+    }
+}
+
+/// Shows an action at once on every screen, before the panel reports it.
+pub fn begin(cx: &mut App, inst: &Instance, action: Action) {
+    cx.update_global(|c: &mut Conn| {
+        let from = observed(&c.live, inst, Instant::now());
+        c.pending.insert(
+            inst.id.clone(),
+            Pending {
+                action,
+                from,
+                at: Instant::now(),
+            },
+        );
+    });
+}
+
+/// The action failed: show the real state again.
+pub fn cancel(cx: &mut App, id: &str) {
+    cx.update_global(|c: &mut Conn| c.pending.remove(id));
+}
+
+/// A fresh instance list from the panel.
+pub fn saw_list(cx: &mut App, list: Vec<Instance>) {
+    cx.update_global(|c: &mut Conn| {
+        c.instances = list;
+        settle(c);
+    });
+}
+
+/// What the instance itself just said. Re-renders only when it changes.
+pub fn saw_live(cx: &mut App, id: &str, state: AppState) {
+    let changed = cx
+        .try_global::<Conn>()
+        .and_then(|c| c.live.get(id))
+        .is_none_or(|(s, _)| *s != state);
+    let write = |c: &mut Conn| {
+        c.live.insert(id.to_string(), (state, Instant::now()));
+        settle(c);
+    };
+    if changed {
+        cx.update_global(write);
+    } else {
+        cx.update_global_quiet(write);
+    }
+}
+
+/// Drops the actions whose state has moved on (or that waited too long).
+fn settle(c: &mut Conn) {
+    let now = Instant::now();
+    let Conn {
+        instances,
+        pending,
+        live,
+        ..
+    } = c;
+    pending.retain(|id, p| {
+        let Some(inst) = instances.iter().find(|i| &i.id == id) else {
+            return false;
+        };
+        observed(live, inst, now) == p.from && now.duration_since(p.at) < PENDING_FOR
+    });
 }
 
 pub fn panel(cx: &App) -> Option<Panel> {
@@ -298,6 +408,55 @@ pub fn run_bg<T: 'static, R: Send + 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn inst(state: AppState, running: bool) -> Instance {
+        Instance {
+            id: "a".into(),
+            app_state: state,
+            running,
+            ..Default::default()
+        }
+    }
+
+    /// The panel's list lags: an action shows at once and stays until the
+    /// list (or the instance itself) moves away from where it was.
+    #[test]
+    fn actions_show_before_the_list_catches_up() {
+        let now = Instant::now();
+        let mut c = Conn {
+            instances: vec![inst(AppState::Stopped, true)],
+            ..Default::default()
+        };
+        let pending = |action, from| Pending {
+            action,
+            from,
+            at: now,
+        };
+        c.pending.insert(
+            "a".into(),
+            pending(Action::Start, (AppState::Stopped, true)),
+        );
+        settle(&mut c);
+        assert_eq!(shown_in(&c, &c.instances[0], now).0, AppState::Starting);
+        c.instances = vec![inst(AppState::Ready, true)];
+        settle(&mut c);
+        assert!(c.pending.is_empty());
+        assert_eq!(shown_in(&c, &c.instances[0], now).0, AppState::Ready);
+
+        // Restart: the stale list still says Ready, the instance says Stopping.
+        c.pending.insert(
+            "a".into(),
+            pending(Action::Restart, (AppState::Ready, true)),
+        );
+        settle(&mut c);
+        assert_eq!(shown_in(&c, &c.instances[0], now).0, AppState::Restarting);
+        c.live.insert("a".into(), (AppState::Stopping, now));
+        settle(&mut c);
+        assert_eq!(shown_in(&c, &c.instances[0], now).0, AppState::Stopping);
+        // Then the instance's word gets old: the list again.
+        let later = now + LIVE_FOR + Duration::from_secs(1);
+        assert_eq!(shown_in(&c, &c.instances[0], later).0, AppState::Ready);
+    }
 
     /// The only test that changes the (process-wide) locale: French, then English.
     #[test]

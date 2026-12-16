@@ -8,7 +8,7 @@ use crate::files::Files;
 use crate::instances::Action;
 use crate::login;
 use crate::settings::Settings;
-use crate::state::{self, Conn};
+use crate::state;
 use amp_client::{Error, Instance, InstanceApi, Status};
 use prism::Alert;
 use prism::Element;
@@ -87,17 +87,22 @@ impl InstanceScreen {
                 else {
                     return;
                 };
-                // The instance record (running, endpoints) every 5 polls, or until known.
+                // The instance record (running, endpoints) every 4 polls, or on
+                // every poll while it is unknown, starting or stopping.
                 let need_record = ticks.is_multiple_of(4)
                     || cx
-                        .update_entity(&this, |s, _| s.inst.is_none())
+                        .update_entity(&this, |s, cx| {
+                            s.inst
+                                .as_ref()
+                                .is_none_or(|i| state::shown(cx, i).0.is_transitioning())
+                        })
                         .unwrap_or(false);
                 if need_record {
                     let p = panel.clone();
                     let rec = cx.background(move || p.instances()).await;
                     let alive = cx.update_entity(&this, |s, cx| match rec {
                         Ok(list) => {
-                            cx.update_global(|c: &mut Conn| c.instances = list.clone());
+                            state::saw_list(cx, list.clone());
                             s.inst = list.into_iter().find(|i| i.id == s.id);
                             if s.inst.is_none() {
                                 s.error = Some(t!("server.gone").into_owned());
@@ -116,6 +121,7 @@ impl InstanceScreen {
                         let alive = cx.update_entity(&this, |s, cx| match res {
                             Ok(up) => {
                                 s.error = None;
+                                state::saw_live(cx, &s.id, up.status.state);
                                 s.status = Some(up.status.clone());
                                 if !up.console_entries.is_empty()
                                     && let Some(p) = &s.parts
@@ -178,6 +184,7 @@ impl InstanceScreen {
             return;
         };
         self.busy = true;
+        state::begin(cx, &inst, what);
         state::run_bg(
             cx,
             move || what.run(&panel, &inst),
@@ -185,7 +192,10 @@ impl InstanceScreen {
                 s.busy = false;
                 match r {
                     Ok(()) => state::toast_ok(cx, what.done()),
-                    Err(e) => state::toast_error(cx, state::describe(&e)),
+                    Err(e) => {
+                        state::cancel(cx, &s.id);
+                        state::toast_error(cx, state::describe(&e));
+                    }
                 }
             },
         );
@@ -267,13 +277,9 @@ impl Render for InstanceScreen {
             };
             return screen(title).bg(t.background).child(b);
         };
-        let state_now = self
-            .status
-            .as_ref()
-            .map(|s| s.state)
-            .unwrap_or(inst.app_state);
-        let (label, tone) = state::state_label(state_now, inst.running);
-        let running = inst.running && state_now.is_running();
+        let (state_now, on) = state::shown(cx, &inst);
+        let (label, tone) = state::state_label(state_now, on);
+        let running = on && state_now.is_running();
         let busy = self.busy || state_now.is_transitioning();
 
         // Header: name, state, address, actions.
@@ -294,7 +300,7 @@ impl Render for InstanceScreen {
                 );
         } else {
             actions = actions.child(
-                ui::button(if inst.running {
+                ui::button(if on {
                     t!("common.start")
                 } else {
                     t!("server.power_on")

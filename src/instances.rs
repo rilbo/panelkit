@@ -1,9 +1,10 @@
-//! The server list: one card per instance, refreshed every 5 seconds, with
+//! The server list: one card per instance, refreshed every 5 seconds (1.5 while
+//! one starts or stops), with
 //! start / stop / restart and the address to copy.
 
 use crate::login;
 use crate::state::{self, Conn};
-use amp_client::{Instance, Panel};
+use amp_client::{AppState, Instance, Panel};
 use prism::Element;
 use prism::prelude::*;
 use prism::ui::{self, Theme};
@@ -32,11 +33,21 @@ impl Instances {
                     return;
                 };
                 let res = cx.background(move || panel.instances()).await;
-                let alive = cx.update_entity(&this, |s, cx| s.apply(res, cx));
-                if alive.is_none() {
+                // Every 1.5 s while something starts or stops, else every 5 s.
+                let Some(moving) = cx.update_entity(&this, |s, cx| {
+                    s.apply(res, cx);
+                    s.list
+                        .iter()
+                        .any(|i| state::shown(cx, i).0.is_transitioning())
+                }) else {
                     return;
-                }
-                cx.sleep(Duration::from_secs(5)).await;
+                };
+                cx.sleep(if moving {
+                    Duration::from_millis(1500)
+                } else {
+                    Duration::from_secs(5)
+                })
+                .await;
             }
         })
         .cancel_on_release();
@@ -53,7 +64,7 @@ impl Instances {
         match res {
             Ok(list) => {
                 self.error = None;
-                cx.update_global(|c: &mut Conn| c.instances = list.clone());
+                state::saw_list(cx, list.clone());
                 self.list = list;
             }
             Err(amp_client::Error::Unauthorized) => login::sign_out(cx),
@@ -73,6 +84,7 @@ impl Instances {
             return;
         };
         self.busy.insert(inst.id.clone());
+        state::begin(cx, &inst, what);
         let id = inst.id.clone();
         state::run_bg(
             cx,
@@ -81,7 +93,10 @@ impl Instances {
                 s.busy.remove(&id);
                 match r {
                     Ok(()) => state::toast_ok(cx, what.done()),
-                    Err(e) => state::toast_error(cx, state::describe(&e)),
+                    Err(e) => {
+                        state::cancel(cx, &id);
+                        state::toast_error(cx, state::describe(&e));
+                    }
                 }
                 s.refresh(cx);
             },
@@ -102,6 +117,15 @@ impl Action {
             Action::Start => state::start_game(panel, inst),
             Action::Stop => state::stop_game(panel, inst),
             Action::Restart => state::restart_game(panel, inst),
+        }
+    }
+
+    /// The state to show while the panel catches up.
+    pub fn leads_to(self) -> AppState {
+        match self {
+            Action::Start => AppState::Starting,
+            Action::Stop => AppState::Stopping,
+            Action::Restart => AppState::Restarting,
         }
     }
 
@@ -198,15 +222,16 @@ impl Render for Instances {
 impl Instances {
     fn card(&self, inst: &Instance, cx: &mut Context<Self>) -> Element {
         let t = Theme::of(cx);
-        let (label, tone) = state::state_label(inst.app_state, inst.running);
-        let busy = self.busy.contains(&inst.id) || inst.app_state.is_transitioning();
+        let (state_now, on) = state::shown(cx, inst);
+        let (label, tone) = state::state_label(state_now, on);
+        let busy = self.busy.contains(&inst.id) || state_now.is_transitioning();
         let game = if inst.module_display_name.is_empty() {
             inst.module.clone()
         } else {
             inst.module_display_name.clone()
         };
         let mut gauges = div().flex_row().gap(14.);
-        if inst.running {
+        if on {
             if let Some(m) = inst.metrics.get("CPU Usage") {
                 gauges = gauges.child(state::gauge(
                     cx,
@@ -234,8 +259,15 @@ impl Instances {
         }
         let path = format!("/servers/{}", inst.id);
         let (i1, i2, i3) = (inst.clone(), inst.clone(), inst.clone());
-        let running = inst.running && inst.app_state.is_running();
-        let mut actions = div().flex_row().flex_wrap().gap(4.).ml(-8.);
+        let running = on && state_now.is_running();
+        // Ghost buttons first: pull them left so their label lines up with the
+        // card text. A filled Start button keeps its edge on the card padding.
+        let mut actions = div()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap(4.)
+            .when(running, |d| d.ml(-8.));
         if running {
             actions = actions
                 .child(
