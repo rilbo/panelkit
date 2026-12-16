@@ -396,7 +396,7 @@ impl Render for Settings {
                 scroll()
                     .id("settings-list")
                     .flex_1()
-                    .min_h(px(240.))
+                    .min_h(px(120.))
                     .gap(12.)
                     .when(cards.is_empty(), |s| {
                         s.child(

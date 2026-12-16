@@ -39,7 +39,6 @@ pub fn run() {
         .locale(&lang)
         .size(w, h)
         .min_size(760., 560.)
-        .assets(concat!(env!("CARGO_MANIFEST_DIR"), "/assets"))
         .run(|cx| {
             ui::set_theme(cx, theme::theme());
             cx.set_global(state::Conn::default());

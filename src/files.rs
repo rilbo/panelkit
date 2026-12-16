@@ -557,7 +557,7 @@ impl Render for Files {
             );
         }
 
-        let mut list = scroll().id("files-list").flex_1().min_h(px(240.)).gap(0.);
+        let mut list = scroll().id("files-list").flex_1().min_h(px(120.)).gap(0.);
         if let Some(err) = &self.error {
             list = list.child(text(err.clone()).text_size(14.).text_color(t.danger).p(12.));
         } else if self.loading && self.entries.is_empty() {

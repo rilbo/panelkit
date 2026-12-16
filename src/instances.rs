@@ -1,6 +1,6 @@
 //! The server list: one card per instance, refreshed every 5 seconds (1.5 while
-//! one starts or stops), with
-//! start / stop / restart and the address to copy.
+//! one starts or stops). A click on a card opens the instance; its buttons
+//! start, stop or restart it and copy its address.
 
 use crate::login;
 use crate::state::{self, Conn};
