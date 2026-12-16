@@ -62,7 +62,20 @@ fn tune(mut t: Theme) -> Theme {
         .override_component(text_field)
 }
 
-/// The app's theme: the system's light or dark.
+/// The theme for a saved choice: `light`, `dark`, else the system's.
+pub fn for_choice(choice: &str) -> Theme {
+    #[cfg(debug_assertions)]
+    if std::env::var("PANELKIT_DEV_THEME").is_ok() {
+        return theme();
+    }
+    match choice {
+        "light" => light(),
+        "dark" => dark(),
+        _ => system(),
+    }
+}
+
+/// The app's theme at launch: the system's light or dark.
 pub fn theme() -> Theme {
     // Development only: PANELKIT_DEV_THEME=light|dark forces one (screenshots).
     #[cfg(debug_assertions)]
@@ -183,6 +196,24 @@ pub fn menu_button(cx: &App, label: &str, ghost: bool) -> Div {
         )
 }
 
+/// A square ghost button showing only a symbol (refresh, settings). `label`
+/// is what screen readers say.
+pub fn icon_button(cx: &App, symbol: &str, label: &str) -> Div {
+    let t = Theme::of(cx);
+    let hover = t.surface_alt;
+    div()
+        .size(px(32.))
+        .items_center()
+        .justify_center()
+        .rounded(t.radius)
+        .cursor(Cursor::Pointer)
+        .hover(move |s| s.bg(hover))
+        .active(move |s| s.bg(hover).opacity(0.8))
+        .accessibility_role(Role::Button)
+        .accessibility_label(label.to_string())
+        .child(image(symbol.to_string()).text_size(16.).text_color(t.muted))
+}
+
 /// `ui::switch`: 14 pt label and a smaller, macOS-sized track.
 fn switch(sw: ui::Switch, cx: &mut App) -> Element {
     let t = Theme::of(cx);
@@ -239,6 +270,10 @@ fn text_field(f: ui::TextField, cx: &mut App) -> Element {
         .placeholder(f.placeholder)
         .accessibility_label(f.label.clone())
         .when_some(note.clone(), |i, n| i.accessibility_hint(n))
+        // The 6 × 8 pt inset macOS and the web give a styled field by
+        // default, set explicitly: Windows gives it none.
+        .py(6.)
+        .px(8.)
         .border(1.)
         .rounded(8.)
         .border_color(if f.error.is_some() {

@@ -390,31 +390,6 @@ impl Panel {
         .map(drop)
     }
 
-    pub fn stop_instance(&self, instance_name: &str) -> Result<()> {
-        action(self.call(
-            "ADSModule/StopInstance",
-            json!({"InstanceName": instance_name}),
-        )?)
-        .map(drop)
-    }
-
-    pub fn restart_instance(&self, instance_name: &str) -> Result<()> {
-        action(self.call(
-            "ADSModule/RestartInstance",
-            json!({"InstanceName": instance_name}),
-        )?)
-        .map(drop)
-    }
-
-    /// Updates AMP inside the instance.
-    pub fn upgrade_instance(&self, instance_name: &str) -> Result<()> {
-        action(self.call(
-            "ADSModule/UpgradeInstance",
-            json!({"InstanceName": instance_name}),
-        )?)
-        .map(drop)
-    }
-
     /// Deletes the instance and all its files. There is no undo.
     pub fn delete_instance(&self, instance_name: &str) -> Result<()> {
         action(self.call(
@@ -636,7 +611,7 @@ impl InstanceApi {
     pub fn backups(&self) -> Result<Vec<Backup>> {
         let mut list: Vec<Backup> =
             decode(self.call("LocalFileBackupPlugin/GetBackups", json!({}))?)?;
-        list.sort_by(|a, b| b.modified_date.cmp(&a.modified_date));
+        list.sort_by_key(|a| std::cmp::Reverse(a.modified_date));
         Ok(list)
     }
 
@@ -724,15 +699,6 @@ impl InstanceApi {
             body["DestinationPath"] = Value::String(d.to_string());
         }
         action(self.call("FileManagerPlugin/ExtractArchive", body)?).map(drop)
-    }
-
-    /// Asks the server to download a URL into `dir` itself (fast for big files).
-    pub fn download_url_here(&self, url: &str, dir: &str) -> Result<()> {
-        action(self.call(
-            "FileManagerPlugin/DownloadFileFromURL",
-            json!({"Source": url, "TargetDirectory": dir}),
-        )?)
-        .map(drop)
     }
 
     fn write_chunk(&self, remote: &str, data: &[u8], offset: u64, last: bool) -> Result<()> {

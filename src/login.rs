@@ -288,7 +288,20 @@ impl Render for Login {
                             .child(text(t!("login.tagline")).text_size(15.).text_color(t.muted)),
                     )
                     .child(body)
-                    .child(text(t!("login.footer")).text_size(11.).text_color(t.muted)),
+                    .child(
+                        div()
+                            .items_center()
+                            .gap(4.)
+                            .child(
+                                div().flex_row().justify_center().child(
+                                    ui::button(t!("prefs.title"))
+                                        .ghost()
+                                        .small()
+                                        .link("/preferences"),
+                                ),
+                            )
+                            .child(text(t!("login.footer")).text_size(11.).text_color(t.muted)),
+                    ),
             ),
         )
     }

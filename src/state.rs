@@ -8,6 +8,7 @@ use prism::prelude::*;
 use prism::ui::{self, Theme};
 use rust_i18n::t;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 /// The signed-in panel, set by the sign-in screen.
@@ -161,6 +162,55 @@ pub fn toast_error(cx: &mut App, msg: impl Into<String>) {
 
 pub fn toast_ok(cx: &mut App, msg: impl Into<String>) {
     ui::show_toast(cx, ui::toast(msg.into()));
+}
+
+/// The text copied last: its button says « Copied ✓ » for a moment.
+#[derive(Default)]
+struct Copied {
+    text: Option<String>,
+    /// Counts copies, so an older timer does not clear a newer one.
+    n: u64,
+}
+
+const COPIED_FOR: Duration = Duration::from_millis(1600);
+
+/// A small ghost « Copy » button that turns into « Copied ✓ » once the text
+/// is on the clipboard (a toast says so if the copy failed).
+pub fn copy_button(cx: &App, value: &str) -> ui::Button {
+    let done = cx
+        .try_global::<Copied>()
+        .and_then(|c| c.text.as_deref())
+        .is_some_and(|t| t == value);
+    let label = if done {
+        t!("common.copied")
+    } else {
+        t!("common.copy")
+    };
+    let copied = value.to_string();
+    ui::button(label)
+        .small()
+        .ghost()
+        .copy_on_click(value.to_string())
+        .on_copied(Rc::new(move |e: &CopiedEvent, app: &mut App| {
+            if e.result.is_err() {
+                toast_error(app, t!("common.copy_failed"));
+                return;
+            }
+            let text = copied.clone();
+            let n = app.update_global(|c: &mut Copied| {
+                c.n += 1;
+                c.text = Some(text);
+                c.n
+            });
+            app.spawn(async move |cx| {
+                cx.sleep(COPIED_FOR).await;
+                cx.update(|app| {
+                    if app.try_global::<Copied>().is_some_and(|c| c.n == n) {
+                        app.update_global(|c: &mut Copied| c.text = None);
+                    }
+                });
+            });
+        }))
 }
 
 /// How a state looks.
