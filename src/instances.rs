@@ -10,7 +10,6 @@ use prism::prelude::*;
 use prism::ui::{self, Theme};
 use rust_i18n::t;
 use std::collections::HashSet;
-use std::rc::Rc;
 use std::time::Duration;
 
 pub struct Instances {
@@ -170,10 +169,8 @@ impl Render for Instances {
                                 .ghost()
                                 .on_click(cx.listener(|this, _, cx| this.refresh(cx))),
                         )
-                        .child(ui::button(t!("servers.new")).link("/servers/new"))
-                        .child(ui::button(t!("servers.sign_out")).ghost().on_click(Rc::new(
-                            |_: &ClickEvent, app: &mut App| login::sign_out(app),
-                        ))),
+                        .child(ui::button(t!("prefs.title")).ghost().link("/preferences"))
+                        .child(ui::button(t!("servers.new")).link("/servers/new")),
                 ),
         );
         if let Some(err) = &self.error {
@@ -225,11 +222,7 @@ impl Instances {
         let (state_now, on) = state::shown(cx, inst);
         let (label, tone) = state::state_label(state_now, on);
         let busy = self.busy.contains(&inst.id) || state_now.is_transitioning();
-        let game = if inst.module_display_name.is_empty() {
-            inst.module.clone()
-        } else {
-            inst.module_display_name.clone()
-        };
+        let game = inst.game().to_string();
         let mut gauges = div().flex_row().gap(14.);
         if on {
             if let Some(m) = inst.metrics.get("CPU Usage") {

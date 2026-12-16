@@ -62,7 +62,20 @@ fn tune(mut t: Theme) -> Theme {
         .override_component(text_field)
 }
 
-/// The app's theme: the system's light or dark.
+/// The theme for a saved choice: `light`, `dark`, else the system's.
+pub fn for_choice(choice: &str) -> Theme {
+    #[cfg(debug_assertions)]
+    if std::env::var("PANELKIT_DEV_THEME").is_ok() {
+        return theme();
+    }
+    match choice {
+        "light" => light(),
+        "dark" => dark(),
+        _ => system(),
+    }
+}
+
+/// The app's theme at launch: the system's light or dark.
 pub fn theme() -> Theme {
     // Development only: PANELKIT_DEV_THEME=light|dark forces one (screenshots).
     #[cfg(debug_assertions)]
