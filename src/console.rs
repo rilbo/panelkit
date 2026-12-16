@@ -177,12 +177,9 @@ impl Render for Console {
             })
             .collect();
         let empty = rows.is_empty();
-        let log = scroll()
-            .id("console-log")
-            .flex_1()
-            .min_h(px(240.))
-            .px(12.)
-            .py(4.)
+        // Follow the end once the new lines are laid out: a scroll asked
+        // for when they arrive lands on the old end, one line short.
+        let lines = div()
             .gap(6.)
             .when(empty, |s| {
                 s.child(
@@ -192,7 +189,19 @@ impl Render for Console {
                         .text_color(t.muted),
                 )
             })
-            .children(rows);
+            .children(rows)
+            .on_layout(cx.listener(|this, _, cx| {
+                if this.follow {
+                    cx.scroll_to("console-log", 0., f32::MAX, false);
+                }
+            }));
+        let log = scroll()
+            .id("console-log")
+            .flex_1()
+            .min_h(px(240.))
+            .px(12.)
+            .py(4.)
+            .child(lines);
 
         let shortcuts: Vec<Element> = SHORTCUTS
             .iter()
