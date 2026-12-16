@@ -85,7 +85,7 @@ servers:
   empty_title: "No instances yet"
   empty_body: "Create your first game instance: Minecraft, Valheim, Palworld…"
   create: "Create an Instance"
-  manage: "Manage"
+  open_hint: "Opens the instance"
   start_requested: "Start requested"
   stop_requested: "Stop requested"
   restart_requested: "Restart requested"

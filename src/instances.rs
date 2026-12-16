@@ -295,33 +295,35 @@ impl Instances {
                     ),
             );
         }
-        actions = actions.child(div().flex_1()).child(
-            ui::button(t!("servers.manage"))
-                .small()
-                .secondary()
-                .link(path.clone()),
-        );
-
-        let mut card = state::card(&t).gap(14.).child(
-            div()
-                .flex_row()
-                .items_start()
-                .justify_between()
-                .gap(8.)
-                .child(
-                    div()
-                        .flex_1()
-                        .gap(2.)
-                        .child(
-                            text(inst.label().to_string())
-                                .text_size(15.)
-                                .semibold()
-                                .truncate(),
-                        )
-                        .child(text(game).text_size(13.).text_color(t.muted)),
-                )
-                .child(state::pill(cx, &label, tone)),
-        );
+        // The whole card opens the instance; its buttons (Start, Copy…) keep
+        // their own click.
+        let hover = crate::theme::field_border();
+        let mut card = state::card(&t)
+            .gap(14.)
+            .cursor(Cursor::Pointer)
+            .hover(move |s| s.border_color(hover))
+            .accessibility_hint(t!("servers.open_hint"))
+            .on_click(navigate_to(path))
+            .child(
+                div()
+                    .flex_row()
+                    .items_start()
+                    .justify_between()
+                    .gap(8.)
+                    .child(
+                        div()
+                            .flex_1()
+                            .gap(2.)
+                            .child(
+                                text(inst.label().to_string())
+                                    .text_size(15.)
+                                    .semibold()
+                                    .truncate(),
+                            )
+                            .child(text(game).text_size(13.).text_color(t.muted)),
+                    )
+                    .child(state::pill(cx, &label, tone)),
+            );
         if let Some(addr) = inst.game_address() {
             card = card.child(
                 div()
