@@ -3,6 +3,8 @@
 common:
   cancel: "Annuler"
   copy: "Copier"
+  copied: "Copié ✓"
+  copy_failed: "La copie a échoué."
   refresh: "Actualiser"
   delete: "Supprimer"
   delete_named: "Supprimer « %{name} » ?"

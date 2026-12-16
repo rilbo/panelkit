@@ -9,6 +9,8 @@
 common:
   cancel: "Cancel"
   copy: "Copy"
+  copied: "Copied ✓"
+  copy_failed: "Could not copy."
   refresh: "Refresh"
   delete: "Delete"
   delete_named: "Delete “%{name}”?"

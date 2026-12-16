@@ -376,12 +376,7 @@ impl Render for InstanceScreen {
                             .text_color(t.muted),
                     )
                     .child(text(e.endpoint.clone()).font_mono().text_size(13.))
-                    .child(
-                        ui::button(t!("common.copy"))
-                            .small()
-                            .ghost()
-                            .copy_on_click(e.endpoint.clone()),
-                    )
+                    .child(state::copy_button(cx, &e.endpoint))
                     .into_element()
             })
             .collect();

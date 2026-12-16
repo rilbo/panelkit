@@ -196,6 +196,24 @@ pub fn menu_button(cx: &App, label: &str, ghost: bool) -> Div {
         )
 }
 
+/// A square ghost button showing only a symbol (refresh, settings). `label`
+/// is what screen readers say.
+pub fn icon_button(cx: &App, symbol: &str, label: &str) -> Div {
+    let t = Theme::of(cx);
+    let hover = t.surface_alt;
+    div()
+        .size(px(32.))
+        .items_center()
+        .justify_center()
+        .rounded(t.radius)
+        .cursor(Cursor::Pointer)
+        .hover(move |s| s.bg(hover))
+        .active(move |s| s.bg(hover).opacity(0.8))
+        .accessibility_role(Role::Button)
+        .accessibility_label(label.to_string())
+        .child(image(symbol.to_string()).text_size(16.).text_color(t.muted))
+}
+
 /// `ui::switch`: 14 pt label and a smaller, macOS-sized track.
 fn switch(sw: ui::Switch, cx: &mut App) -> Element {
     let t = Theme::of(cx);

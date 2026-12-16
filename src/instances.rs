@@ -164,12 +164,16 @@ impl Render for Instances {
                         .flex_row()
                         .gap(8.)
                         .mr(-8.)
+                        .items_center()
                         .child(
-                            ui::button(t!("common.refresh"))
-                                .ghost()
+                            crate::theme::icon_button(cx, "arrow.clockwise", &t!("common.refresh"))
                                 .on_click(cx.listener(|this, _, cx| this.refresh(cx))),
                         )
-                        .child(ui::button(t!("prefs.title")).ghost().link("/preferences"))
+                        .child(
+                            crate::theme::icon_button(cx, "gearshape", &t!("prefs.title"))
+                                .accessibility_role(Role::Link)
+                                .link("/preferences"),
+                        )
                         .child(ui::button(t!("servers.new")).link("/servers/new")),
                 ),
         );
@@ -332,12 +336,7 @@ impl Instances {
                             .flex_1()
                             .truncate(),
                     )
-                    .child(
-                        ui::button(t!("common.copy"))
-                            .small()
-                            .ghost()
-                            .copy_on_click(addr.to_string()),
-                    ),
+                    .child(state::copy_button(cx, addr)),
             );
         }
         card.child(gauges).child(actions).into_element()
