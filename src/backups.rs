@@ -6,6 +6,7 @@ use prism::Alert;
 use prism::Element;
 use prism::prelude::*;
 use prism::ui::{self, Theme};
+use rust_i18n::t;
 use std::rc::Rc;
 
 pub struct Backups {
@@ -56,23 +57,21 @@ impl Backups {
         }
         self.busy = true;
         let title = if self.title.trim().is_empty() {
-            "Sauvegarde PanelKit".to_string()
+            t!("backups.default_title").into_owned()
         } else {
             self.title.trim().to_string()
         };
+        let description = t!("backups.default_description").into_owned();
         let api = self.api.clone();
         state::run_bg(
             cx,
-            move || api.take_backup(&title, "Créée depuis PanelKit"),
+            move || api.take_backup(&title, &description),
             |s, r, cx| {
                 s.busy = false;
                 match r {
                     Ok(()) => {
                         s.title.clear();
-                        state::toast_ok(
-                            cx,
-                            "Sauvegarde lancée. Elle apparaîtra ici une fois terminée.",
-                        );
+                        state::toast_ok(cx, t!("backups.started"));
                     }
                     Err(e) => state::toast_error(cx, state::describe(&e)),
                 }
@@ -85,15 +84,15 @@ impl Backups {
         let entity = cx.entity();
         let (title, message, button) = if restore {
             (
-                format!("Restaurer « {} » ?", b.name),
-                "Arrête le serveur avant. Les fichiers actuels seront remplacés par ceux de la sauvegarde.",
-                "Restaurer",
+                t!("backups.restore_title", name = b.name),
+                t!("backups.restore_message"),
+                t!("backups.restore"),
             )
         } else {
             (
-                format!("Supprimer « {} » ?", b.name),
-                "La sauvegarde sera effacée du VPS.",
-                "Supprimer",
+                t!("common.delete_named", name = b.name),
+                t!("backups.delete_message"),
+                t!("common.delete"),
             )
         };
         cx.show_alert(
@@ -121,9 +120,9 @@ impl Backups {
                                         Ok(()) => state::toast_ok(
                                             cx,
                                             if restore {
-                                                "Restauration lancée"
+                                                t!("backups.restore_started")
                                             } else {
-                                                "Sauvegarde supprimée"
+                                                t!("backups.deleted")
                                             },
                                         ),
                                         Err(e) => state::toast_error(cx, state::describe(&e)),
@@ -134,7 +133,7 @@ impl Backups {
                         });
                     }),
                 )
-                .cancel("Annuler"),
+                .cancel(t!("common.cancel")),
         );
     }
 }
@@ -166,9 +165,9 @@ impl Render for Backups {
                                     state::when(cx, b.modified_date),
                                     state::bytes(b.total_size_bytes),
                                     if b.created_automatically {
-                                        " · automatique"
+                                        format!(" · {}", t!("backups.automatic"))
                                     } else {
-                                        ""
+                                        String::new()
                                     }
                                 ))
                                 .text_size(12.)
@@ -176,7 +175,7 @@ impl Render for Backups {
                             ),
                     )
                     .child(
-                        ui::button("Restaurer")
+                        ui::button(t!("backups.restore"))
                             .small()
                             .secondary()
                             .disabled(self.busy)
@@ -185,7 +184,7 @@ impl Render for Backups {
                             ),
                     )
                     .child(
-                        ui::button("Supprimer")
+                        ui::button(t!("common.delete"))
                             .small()
                             .ghost()
                             .disabled(self.busy)
@@ -207,7 +206,7 @@ impl Render for Backups {
             list = list.child(div().items_center().p(20.).child(ui::spinner()));
         } else if self.list.is_empty() {
             list = list.child(
-                text("Aucune sauvegarde pour l'instant.")
+                text(t!("backups.empty"))
                     .text_size(13.)
                     .text_color(t.muted)
                     .py(8.),
@@ -222,7 +221,7 @@ impl Render for Backups {
             .child(
                 state::card(&t)
                     .gap(10.)
-                    .child(text("Nouvelle sauvegarde").text_size(14.).semibold())
+                    .child(text(t!("backups.new")).text_size(14.).semibold())
                     .child(
                         div()
                             .flex_row()
@@ -230,8 +229,8 @@ impl Render for Backups {
                             .gap(8.)
                             .child(
                                 div().flex_1().child(
-                                    ui::text_field("Nom", &self.title)
-                                        .placeholder("Avant la mise à jour des mods")
+                                    ui::text_field(t!("backups.name"), &self.title)
+                                        .placeholder(t!("backups.name_placeholder"))
                                         .on_input(cx.listener(|this, e: &InputEvent, _| {
                                             this.title = e.value.clone()
                                         }))
@@ -241,9 +240,9 @@ impl Render for Backups {
                             .child(
                                 div().child(
                                     ui::button(if self.busy {
-                                        "En cours…"
+                                        t!("backups.working")
                                     } else {
-                                        "Sauvegarder maintenant"
+                                        t!("backups.backup_now")
                                     })
                                     .disabled(self.busy)
                                     .on_click(cx.listener(|this, _, cx| this.take(cx))),
@@ -258,12 +257,15 @@ impl Render for Backups {
                     .justify_between()
                     .mr(-8.)
                     .child(
-                        text(format!("{} sauvegarde(s) sur le VPS", self.list.len()))
-                            .text_color(t.muted)
-                            .text_size(13.),
+                        text(match self.list.len() {
+                            1 => t!("backups.count_one", n = 1),
+                            n => t!("backups.count_other", n = n),
+                        })
+                        .text_color(t.muted)
+                        .text_size(13.),
                     )
                     .child(
-                        ui::button("Actualiser")
+                        ui::button(t!("common.refresh"))
                             .small()
                             .ghost()
                             .on_click(cx.listener(|this, _, cx| this.load(cx))),

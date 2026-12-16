@@ -1,11 +1,12 @@
 //! Sign-in: the panel address, username and password (and the 2FA code
-//! when AMP asks). "Rester connecté" keeps AMP's remember token in the
+//! when AMP asks). "Stay signed in" keeps AMP's remember token in the
 //! system's secure storage (Keychain, Credential Manager): never the password.
 
 use crate::state::{self, Conn, KEY_TOKEN, KEY_URL, KEY_USER};
 use amp_client::{LoginOutcome, Panel};
 use prism::prelude::*;
 use prism::ui::{self, Theme};
+use rust_i18n::t;
 
 pub struct Login {
     url: String,
@@ -94,7 +95,7 @@ impl Login {
             return;
         }
         if self.url.trim().is_empty() || self.user.trim().is_empty() || self.password.is_empty() {
-            self.error = Some("Remplis l'adresse, l'identifiant et le mot de passe.".into());
+            self.error = Some(t!("login.missing_fields").into_owned());
             return;
         }
         if let Err(e) = amp_client::normalize_url(&self.url) {
@@ -112,7 +113,9 @@ impl Login {
         );
         cx.spawn(async move |this, cx| {
             let (u, us) = (url.clone(), user.clone());
-            let outcome = cx.background(move || Panel::login(&u, &us, &pw, &code, remember)).await;
+            let outcome = cx
+                .background(move || Panel::login(&u, &us, &pw, &code, remember))
+                .await;
             match outcome {
                 Ok(LoginOutcome::LoggedIn(panel)) => {
                     cx.update(|app| {
@@ -137,7 +140,7 @@ impl Login {
                     cx.update_entity(&this, |l, _| {
                         l.busy = false;
                         l.error = if l.needs_code {
-                            Some("Code de double authentification incorrect.".into())
+                            Some(t!("login.wrong_code").into_owned())
                         } else {
                             None
                         };
@@ -147,16 +150,13 @@ impl Login {
                 Ok(LoginOutcome::PasswordChangeRequired) => {
                     cx.update_entity(&this, |l, _| {
                         l.busy = false;
-                        l.error = Some(
-                            "Le panel demande de changer le mot de passe. Fais-le une fois sur le site du Game Panel, puis reviens."
-                                .into(),
-                        );
+                        l.error = Some(t!("login.password_change").into_owned());
                     });
                 }
                 Ok(LoginOutcome::Failed(reason)) => {
                     cx.update_entity(&this, |l, _| {
                         l.busy = false;
-                        l.error = Some(format!("Connexion refusée : {reason}"));
+                        l.error = Some(t!("login.refused", reason = reason).into_owned());
                     });
                 }
                 Err(e) => {
@@ -206,16 +206,16 @@ impl Render for Login {
             div()
                 .items_center()
                 .gap(12.)
-                .child(ui::spinner().label("Reconnexion au panel…"))
+                .child(ui::spinner().label(t!("login.resuming")))
         } else {
             let mut card = state::card(&t)
                 .w_full()
                 .max_w(px(440.))
                 .gap(14.)
                 .child(
-                    ui::text_field("Adresse du Game Panel", &self.url)
+                    ui::text_field(t!("login.address"), &self.url)
                         .placeholder("srv123456.hstgr.cloud")
-                        .helper("hPanel → VPS → Game Panel : l'adresse de la page de connexion.")
+                        .helper(t!("login.address_helper"))
                         .keyboard(Keyboard::Url)
                         .capitalize(Capitalize::None)
                         .autocorrect(false)
@@ -224,7 +224,7 @@ impl Render for Login {
                         ),
                 )
                 .child(
-                    ui::text_field("Identifiant", &self.user)
+                    ui::text_field(t!("login.username"), &self.user)
                         .capitalize(Capitalize::None)
                         .autocorrect(false)
                         .on_input(
@@ -232,7 +232,7 @@ impl Render for Login {
                         ),
                 )
                 .child(
-                    ui::text_field("Mot de passe", &self.password)
+                    ui::text_field(t!("login.password"), &self.password)
                         .secure()
                         .return_key(ReturnKey::Go)
                         .on_input(
@@ -242,7 +242,7 @@ impl Render for Login {
                 );
             if self.needs_code {
                 card = card.child(
-                    ui::text_field("Code de double authentification", &self.code)
+                    ui::text_field(t!("login.two_factor"), &self.code)
                         .placeholder("123456")
                         .keyboard(Keyboard::Number)
                         .return_key(ReturnKey::Go)
@@ -252,18 +252,18 @@ impl Render for Login {
                         .on_submit(cx.listener(|this, _, cx| this.submit(cx))),
                 );
             }
-            card = card.child(
-                ui::switch("Rester connecté sur cet ordinateur", self.remember)
-                    .on_change(cx.listener(|this, e: &ChangeEvent, _| this.remember = e.checked())),
-            );
+            card = card
+                .child(ui::switch(t!("login.remember"), self.remember).on_change(
+                    cx.listener(|this, e: &ChangeEvent, _| this.remember = e.checked()),
+                ));
             if let Some(err) = &self.error {
                 card = card.child(text(err.clone()).text_size(13.).text_color(t.danger));
             }
             card = card.child(
                 ui::button(if self.busy {
-                    "Connexion…"
+                    t!("login.signing_in")
                 } else {
-                    "Se connecter"
+                    t!("login.sign_in")
                 })
                 .full_width()
                 .disabled(self.busy)
@@ -271,7 +271,7 @@ impl Render for Login {
             );
             div().w_full().items_center().child(card)
         };
-        screen("Connexion").bare().bg(t.background).child(
+        screen(t!("login.title")).bare().bg(t.background).child(
             scroll().child(
                 div()
                     .min_h(relative(1.))
@@ -285,18 +285,10 @@ impl Render for Login {
                             .items_center()
                             .gap(6.)
                             .child(text("PanelKit").text_size(28.).semibold())
-                            .child(
-                                text("Ton VPS Game Panel Hostinger, en simple.")
-                                    .text_size(15.)
-                                    .text_color(t.muted),
-                            ),
+                            .child(text(t!("login.tagline")).text_size(15.).text_color(t.muted)),
                     )
                     .child(body)
-                    .child(
-                        text("Open source · MIT · non affilié à Hostinger ni à CubeCoders")
-                            .text_size(11.)
-                            .text_color(t.muted),
-                    ),
+                    .child(text(t!("login.footer")).text_size(11.).text_color(t.muted)),
             ),
         )
     }

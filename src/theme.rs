@@ -116,7 +116,10 @@ fn button(b: ui::Button, cx: &mut App) -> Element {
         .accessibility_disabled(b.disabled)
         .when_some(b.hint, |d, h| d.accessibility_hint(h))
         .when_some(bg, |d, c| d.bg(c))
-        .when_some(border, |d, c| d.border(1.).border_color(c))
+        // Every variant gets the 1 pt border (clear when unused), so a filled
+        // and an outlined button side by side have the same height.
+        .border(1.)
+        .border_color(border.unwrap_or(Color::TRANSPARENT))
         .when(b.disabled, |d| d.opacity(0.45))
         .when(!b.full_width, |d| d.self_start())
         .child(
@@ -165,9 +168,9 @@ pub fn menu_button(cx: &App, label: &str, ghost: bool) -> Div {
         .py(if ghost { 4. } else { 7. })
         .rounded(t.radius)
         .cursor(Cursor::Pointer)
-        .when(!ghost, |d| {
-            d.bg(t.surface).border(1.).border_color(t.border)
-        })
+        .border(1.)
+        .border_color(if ghost { Color::TRANSPARENT } else { t.border })
+        .when(!ghost, |d| d.bg(t.surface))
         .hover(move |s| s.bg(hover))
         .accessibility_role(Role::Button)
         .accessibility_label(label.to_string())

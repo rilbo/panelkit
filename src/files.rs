@@ -7,6 +7,7 @@ use prism::Element;
 use prism::prelude::*;
 use prism::ui::{self, Theme};
 use prism::{Menu, MenuItem};
+use rust_i18n::t;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -91,9 +92,10 @@ impl Files {
     fn action(
         &mut self,
         cx: &mut Context<Self>,
-        done: &'static str,
+        done: impl Into<String>,
         work: impl FnOnce(&InstanceApi) -> Result<(), amp_client::Error> + Send + 'static,
     ) {
+        let done = done.into();
         let api = self.api.clone();
         state::run_bg(
             cx,
@@ -134,10 +136,7 @@ impl Files {
     fn upload(&mut self, files: Vec<(PathBuf, String)>, cx: &mut Context<Self>) {
         let (files, folders): (Vec<_>, Vec<_>) = files.into_iter().partition(|(p, _)| !p.is_dir());
         if !folders.is_empty() {
-            state::toast_error(
-                cx,
-                "Les dossiers ne s'envoient pas tels quels : zippe-les, envoie le .zip puis « Extraire ici ».",
-            );
+            state::toast_error(cx, t!("files.folders_not_supported"));
         }
         for (local, name) in files {
             let transfer = Transfer::new();
@@ -160,7 +159,7 @@ impl Files {
                         job.error = r.as_ref().err().map(state::describe);
                     }
                     if r.is_ok() {
-                        state::toast_ok(cx, format!("{name} envoyé"));
+                        state::toast_ok(cx, t!("files.uploaded", name = name));
                     }
                     s.load(cx);
                 },
@@ -211,7 +210,7 @@ impl Files {
                 }
                 Ok(None) => {}
                 Err(e) => cx.update(|app| {
-                    state::toast_error(app, format!("Enregistrement impossible : {e:?}"))
+                    state::toast_error(app, t!("files.save_failed", error = format!("{e:?}")))
                 }),
             }
             let _ = std::fs::remove_file(&local);
@@ -245,14 +244,16 @@ impl Files {
                     return;
                 }
                 let path = join_path(&self.dir, &name);
-                self.action(cx, "Dossier créé", move |api| api.create_dir(&path));
+                self.action(cx, t!("files.folder_created"), move |api| {
+                    api.create_dir(&path)
+                });
             }
             Prompt::Rename { path, is_dir, name } => {
                 let name = name.trim().to_string();
                 if name.is_empty() {
                     return;
                 }
-                self.action(cx, "Renommé", move |api| {
+                self.action(cx, t!("files.renamed"), move |api| {
                     if is_dir {
                         api.rename_dir(&path, &name)
                     } else {
@@ -267,14 +268,14 @@ impl Files {
         let path = join_path(&self.dir, &entry.filename);
         let entity = cx.entity();
         cx.show_alert(
-            prism::Alert::new(format!("Supprimer « {} » ?", entry.filename))
-                .message("Il part dans la corbeille du panel.")
+            prism::Alert::new(t!("common.delete_named", name = entry.filename))
+                .message(t!("files.trash_message"))
                 .destructive(
-                    "Supprimer",
+                    t!("common.delete"),
                     std::rc::Rc::new(move |_: &ClickEvent, app: &mut App| {
                         let (path, is_dir) = (path.clone(), entry.is_directory);
                         entity.update(app, |s, cx| {
-                            s.action(cx, "Supprimé", move |api| {
+                            s.action(cx, t!("files.deleted"), move |api| {
                                 if is_dir {
                                     api.trash_dir(&path)
                                 } else {
@@ -284,7 +285,7 @@ impl Files {
                         });
                     }),
                 )
-                .cancel("Annuler"),
+                .cancel(t!("common.cancel")),
         );
     }
 
@@ -296,16 +297,16 @@ impl Files {
         let mut menu = Menu::new();
         if !e.is_directory {
             menu = menu.item(
-                MenuItem::new("Télécharger")
+                MenuItem::new(t!("files.download"))
                     .on_select(cx.listener(move |this, _, cx| this.download(&e1, cx))),
             );
         }
         if e.is_archive {
             let dir = self.dir.clone();
-            menu = menu.item(MenuItem::new("Extraire ici").on_select(cx.listener(
+            menu = menu.item(MenuItem::new(t!("files.extract")).on_select(cx.listener(
                 move |this, _, cx| {
                     let (archive, dest) = (p_extract.clone(), dir.clone());
-                    this.action(cx, "Archive extraite", move |api| {
+                    this.action(cx, t!("files.extracted"), move |api| {
                         api.extract(&archive, Some(&dest))
                     });
                 },
@@ -314,7 +315,7 @@ impl Files {
         let p_rename = path.clone();
         menu = menu
             .item(
-                MenuItem::new("Renommer").on_select(cx.listener(move |this, _, _| {
+                MenuItem::new(t!("files.rename")).on_select(cx.listener(move |this, _, _| {
                     this.prompt = Some(Prompt::Rename {
                         path: p_rename.clone(),
                         is_dir: e2.is_directory,
@@ -324,7 +325,7 @@ impl Files {
             )
             .separator()
             .item(
-                MenuItem::new("Supprimer")
+                MenuItem::new(t!("common.delete"))
                     .on_select(cx.listener(move |this, _, cx| this.confirm_trash(e3.clone(), cx))),
             );
 
@@ -381,7 +382,7 @@ impl Render for Files {
     fn render(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = Theme::of(cx);
 
-        // Breadcrumb: Racine › config › foo
+        // Breadcrumb: Root › config › foo
         let mut crumbs = div()
             .flex_row()
             .flex_wrap()
@@ -389,7 +390,7 @@ impl Render for Files {
             .gap(2.)
             .ml(-8.)
             .child(
-                ui::button("Racine")
+                ui::button(t!("files.root"))
                     .small()
                     .ghost()
                     .on_click(cx.listener(|this, _, cx| this.open(String::new(), cx))),
@@ -417,7 +418,7 @@ impl Render for Files {
             .child(div().flex_1())
             .when(!self.dir.is_empty(), |d| {
                 d.child(
-                    ui::button("Dossier parent")
+                    ui::button(t!("files.parent"))
                         .small()
                         .ghost()
                         .on_click(cx.listener(|this, _, cx| {
@@ -427,7 +428,7 @@ impl Render for Files {
                 )
             })
             .child(
-                ui::button("Nouveau dossier")
+                ui::button(t!("files.new_folder"))
                     .small()
                     .ghost()
                     .on_click(cx.listener(|this, _, _| {
@@ -435,13 +436,13 @@ impl Render for Files {
                     })),
             )
             .child(
-                ui::button("Actualiser")
+                ui::button(t!("common.refresh"))
                     .small()
                     .ghost()
                     .on_click(cx.listener(|this, _, cx| this.load(cx))),
             )
             .child(
-                ui::button("Envoyer des fichiers")
+                ui::button(t!("files.upload"))
                     .small()
                     .on_click(cx.listener(|this, _, cx| this.pick_and_upload(cx))),
             );
@@ -450,8 +451,8 @@ impl Render for Files {
 
         if let Some(prompt) = &self.prompt {
             let (label, value) = match prompt {
-                Prompt::NewFolder(v) => ("Nom du nouveau dossier", v.clone()),
-                Prompt::Rename { name, .. } => ("Nouveau nom", name.clone()),
+                Prompt::NewFolder(v) => (t!("files.new_folder_name"), v.clone()),
+                Prompt::Rename { name, .. } => (t!("files.new_name"), name.clone()),
             };
             col = col.child(
                 state::card(&t).child(
@@ -475,12 +476,12 @@ impl Render for Files {
                             ),
                         )
                         .child(
-                            ui::button("Annuler")
+                            ui::button(t!("common.cancel"))
                                 .secondary()
                                 .on_click(cx.listener(|this, _, _| this.prompt = None)),
                         )
                         .child(
-                            ui::button("Valider")
+                            ui::button(t!("files.confirm"))
                                 .on_click(cx.listener(|this, _, cx| this.submit_prompt(cx))),
                         ),
                 ),
@@ -541,18 +542,15 @@ impl Render for Files {
                             .flex_row()
                             .items_center()
                             .justify_between()
-                            .child(text("Transferts").text_size(14.).semibold())
-                            .child(
-                                ui::button("Tout annuler / masquer")
-                                    .small()
-                                    .ghost()
-                                    .on_click(cx.listener(|this, _, _| {
-                                        for j in &this.jobs {
-                                            j.transfer.cancel();
-                                        }
-                                        this.jobs.clear();
-                                    })),
-                            ),
+                            .child(text(t!("files.transfers")).text_size(14.).semibold())
+                            .child(ui::button(t!("files.cancel_all")).small().ghost().on_click(
+                                cx.listener(|this, _, _| {
+                                    for j in &this.jobs {
+                                        j.transfer.cancel();
+                                    }
+                                    this.jobs.clear();
+                                }),
+                            )),
                     )
                     .children(rows),
             );
@@ -565,7 +563,7 @@ impl Render for Files {
             list = list.child(div().items_center().p(30.).child(ui::spinner()));
         } else if self.entries.is_empty() {
             list = list.child(
-                text("Dossier vide. Glisse des fichiers ici pour les envoyer.")
+                text(t!("files.empty"))
                     .text_size(14.)
                     .text_color(t.muted)
                     .p(16.),
@@ -592,7 +590,7 @@ impl Render for Files {
 
         // The whole list is a drop zone: files from the Finder / Explorer land in this folder.
         let target = if self.dir.is_empty() {
-            "la racine".to_string()
+            t!("files.root_target").into_owned()
         } else {
             self.dir.clone()
         };
@@ -605,18 +603,24 @@ impl Render for Files {
                 .bg(t.surface)
                 .p(6.)
                 .drop_hover(move |s| s.border_color(t.accent).bg(t.surface_alt))
-                .on_drop_files(Vec::<String>::new(), cx.listener(|this, e: &FileDropEvent, cx| {
-                    let list: Vec<(PathBuf, String)> =
-                        e.files.iter().map(|f| (PathBuf::from(&f.path), f.name.clone())).collect();
-                    this.upload(list, cx);
-                }))
+                .on_drop_files(
+                    Vec::<String>::new(),
+                    cx.listener(|this, e: &FileDropEvent, cx| {
+                        let list: Vec<(PathBuf, String)> = e
+                            .files
+                            .iter()
+                            .map(|f| (PathBuf::from(&f.path), f.name.clone()))
+                            .collect();
+                        this.upload(list, cx);
+                    }),
+                )
                 .on_drop_error(cx.listener(|_, e: &DropErrorEvent, cx| {
-                    state::toast_error(cx, format!("Dépôt refusé : {}", e.reason));
+                    state::toast_error(cx, t!("files.drop_refused", reason = e.reason));
                 }))
                 .child(list),
         )
         .child(
-            text(format!("Astuce : glisse des fichiers depuis ton ordinateur sur la liste pour les envoyer dans {target}. Les dossiers sont à zipper avant."))
+            text(t!("files.tip", target = target))
                 .text_size(12.)
                 .text_color(t.muted),
         )

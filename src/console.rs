@@ -6,16 +6,18 @@ use amp_client::{ConsoleEntry, InstanceApi};
 use prism::Element;
 use prism::prelude::*;
 use prism::ui::{self, Theme};
+use rust_i18n::t;
 
 /// Lines kept in memory (older ones drop off).
 const MAX_LINES: usize = 800;
 
-/// Commands offered as one-click shortcuts (Minecraft-style; harmless elsewhere).
+/// Commands offered as one-click shortcuts (Minecraft-style; harmless elsewhere):
+/// label key, command.
 const SHORTCUTS: [(&str, &str); 4] = [
-    ("Joueurs en ligne", "list"),
-    ("Sauvegarder le monde", "save-all"),
-    ("Whitelist", "whitelist list"),
-    ("Recharger la whitelist", "whitelist reload"),
+    ("console.shortcut.players", "list"),
+    ("console.shortcut.save", "save-all"),
+    ("console.shortcut.whitelist", "whitelist list"),
+    ("console.shortcut.reload_whitelist", "whitelist reload"),
 ];
 
 pub struct Console {
@@ -184,7 +186,7 @@ impl Render for Console {
             .gap(6.)
             .when(empty, |s| {
                 s.child(
-                    text("Les nouvelles lignes du serveur apparaissent ici. Tape une commande en bas (sans le /).")
+                    text(t!("console.empty"))
                         .font_mono()
                         .text_size(12.)
                         .text_color(t.muted),
@@ -196,10 +198,10 @@ impl Render for Console {
             .iter()
             .map(|(label, cmd)| {
                 let cmd = cmd.to_string();
-                ui::button(*label)
+                ui::button(t!(*label))
                     .small()
                     .ghost()
-                    .hint(format!("Envoie « {cmd} »"))
+                    .hint(t!("console.sends", cmd = cmd))
                     .on_click(cx.listener(move |this, _, cx| this.send(cmd.clone(), cx)))
                     .into_element()
             })
@@ -233,23 +235,25 @@ impl Render for Console {
                                     .text_size(14.)
                                     .w(px(200.))
                                     .value(self.filter.clone())
-                                    .placeholder("Filtrer les lignes")
+                                    .placeholder(t!("console.filter"))
                                     .leading_icon("magnifyingglass")
                                     .on_input(cx.listener(|this, e: &InputEvent, _| {
                                         this.filter = e.value.clone()
                                     })),
                             )
-                            .child(ui::switch("Défilement auto", self.follow).on_change(
-                                cx.listener(|this, e: &ChangeEvent, cx| {
-                                    this.follow = e.checked();
-                                    if this.follow {
-                                        cx.scroll_to("console-log", 0., f32::MAX, false);
-                                    }
-                                }),
-                            ))
+                            .child(
+                                ui::switch(t!("console.auto_scroll"), self.follow).on_change(
+                                    cx.listener(|this, e: &ChangeEvent, cx| {
+                                        this.follow = e.checked();
+                                        if this.follow {
+                                            cx.scroll_to("console-log", 0., f32::MAX, false);
+                                        }
+                                    }),
+                                ),
+                            )
                             .child(
                                 div().mr(-8.).child(
-                                    ui::button("Effacer")
+                                    ui::button(t!("console.clear"))
                                         .small()
                                         .ghost()
                                         .on_click(cx.listener(|this, _, _| this.lines.clear())),
@@ -283,7 +287,7 @@ impl Render for Console {
                             .flex_1()
                             .font_mono()
                             .value(self.draft.clone())
-                            .placeholder("Commande, ex. whitelist add Pseudo")
+                            .placeholder(t!("console.command_placeholder"))
                             .capitalize(Capitalize::None)
                             .autocorrect(false)
                             .return_key(ReturnKey::Send)
@@ -302,10 +306,12 @@ impl Render for Console {
                                 this.send(cmd, cx);
                             })),
                     )
-                    .child(ui::button("Envoyer").on_click(cx.listener(|this, _, cx| {
-                        let cmd = std::mem::take(&mut this.draft);
-                        this.send(cmd, cx);
-                    }))),
+                    .child(
+                        ui::button(t!("console.send")).on_click(cx.listener(|this, _, cx| {
+                            let cmd = std::mem::take(&mut this.draft);
+                            this.send(cmd, cx);
+                        })),
+                    ),
             )
     }
 }
