@@ -349,11 +349,11 @@ impl Render for InstanceScreen {
                             text(match &self.status {
                                 Some(s) if running && !s.uptime.is_empty() => t!(
                                     "server.running_since",
-                                    game = inst.module,
+                                    game = inst.game(),
                                     uptime = state::uptime(&s.uptime)
                                 )
                                 .into_owned(),
-                                _ => inst.module.clone(),
+                                _ => inst.game().to_string(),
                             })
                             .text_size(13.)
                             .text_color(t.muted),
@@ -371,13 +371,9 @@ impl Render for InstanceScreen {
                     .items_center()
                     .gap(8.)
                     .child(
-                        text(
-                            e.display_name
-                                .replace("Minecraft Server Address", &t!("server.game_address"))
-                                .replace("SFTP Server", &t!("server.sftp")),
-                        )
-                        .text_size(12.)
-                        .text_color(t.muted),
+                        text(endpoint_label(&e.display_name))
+                            .text_size(12.)
+                            .text_color(t.muted),
                     )
                     .child(text(e.endpoint.clone()).font_mono().text_size(13.))
                     .child(
@@ -485,5 +481,17 @@ impl Render for InstanceScreen {
                 .child(tabs)
                 .child(div().flex_1().child(content)),
         )
+    }
+}
+
+/// An endpoint's name in the UI language: AMP names them in English
+/// ("Terraria Server Address", "SFTP Server").
+fn endpoint_label(name: &str) -> String {
+    if name.ends_with("Server Address") {
+        t!("server.game_address").into_owned()
+    } else if name == "SFTP Server" {
+        t!("server.sftp").into_owned()
+    } else {
+        name.to_string()
     }
 }

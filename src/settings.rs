@@ -201,6 +201,8 @@ impl Settings {
         }
         let mut input = text_input()
             .text_size(14.)
+            .py(6.)
+            .px(8.)
             .border(1.)
             .rounded(8.)
             .border_color(t.surface_alt)

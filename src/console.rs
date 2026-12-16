@@ -281,6 +281,8 @@ impl Render for Console {
                     .child(
                         text_input()
                             .text_size(13.)
+                            .py(6.)
+                            .px(8.)
                             .border(1.)
                             .rounded(8.)
                             .border_color(crate::theme::field_border())

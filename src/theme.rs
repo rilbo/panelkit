@@ -252,6 +252,10 @@ fn text_field(f: ui::TextField, cx: &mut App) -> Element {
         .placeholder(f.placeholder)
         .accessibility_label(f.label.clone())
         .when_some(note.clone(), |i, n| i.accessibility_hint(n))
+        // The 6 × 8 pt inset macOS and the web give a styled field by
+        // default, set explicitly: Windows gives it none.
+        .py(6.)
+        .px(8.)
         .border(1.)
         .rounded(8.)
         .border_color(if f.error.is_some() {

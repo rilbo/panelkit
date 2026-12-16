@@ -331,7 +331,8 @@ impl Files {
 
         let icon = if e.is_directory {
             "folder.fill"
-        } else if e.is_archive {
+        } else if e.is_archive && !cfg!(windows) {
+            // Windows' icon font has no zipper document: plain doc there.
             "doc.zipper"
         } else {
             "doc"
