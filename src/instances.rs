@@ -163,7 +163,6 @@ impl Render for Instances {
                     div()
                         .flex_row()
                         .gap(8.)
-                        .mr(-8.)
                         .items_center()
                         .child(
                             crate::theme::icon_button(cx, "arrow.clockwise", &t!("common.refresh"))
