@@ -27,7 +27,7 @@ prism run macos                                       # build and run (debug)
 On Windows, `cargo run` starts the app (the build copies the WinUI runtime
 next to it). For `prism build windows`, point Prism at the runtime the build
 downloaded first, in PowerShell:
-`$env:PRISM_WINAPPSDK_DIR = "$PWD\target\debug\winappsdk\2.7.0"`.
+`$env:PRISM_WINAPPSDK_DIR = "$PWD\target\winappsdk\2.7.0"`.
 Windows support is a preview.
 
 ## Before you open a pull request

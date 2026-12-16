@@ -80,16 +80,24 @@ impl Render for Preferences {
                 row(
                     &t,
                     &t!("prefs.theme"),
-                    choice(cx, &theme_labels, theme_i, |this, i, cx| {
-                        this.pick_theme(i, cx)
-                    }),
+                    choice(
+                        cx,
+                        &t!("prefs.theme"),
+                        &theme_labels,
+                        theme_i,
+                        |this, i, cx| this.pick_theme(i, cx),
+                    ),
                 ),
                 row(
                     &t,
                     &t!("prefs.language"),
-                    choice(cx, &lang_labels, lang_i, |this, i, cx| {
-                        this.pick_lang(i, cx)
-                    }),
+                    choice(
+                        cx,
+                        &t!("prefs.language"),
+                        &lang_labels,
+                        lang_i,
+                        |this, i, cx| this.pick_lang(i, cx),
+                    ),
                 ),
             ],
         );
@@ -229,6 +237,7 @@ fn value(t: &Theme, v: &str) -> Div {
 /// A small segmented picker: one option is on.
 fn choice<T: 'static>(
     cx: &Context<T>,
+    name: &str,
     labels: &[std::borrow::Cow<'_, str>],
     selected: usize,
     on_pick: impl Fn(&mut T, usize, &mut Context<T>) + Clone + 'static,
@@ -254,7 +263,8 @@ fn choice<T: 'static>(
                 .border_color(if on { t.border } else { Color::TRANSPARENT })
                 .when(on, |d| d.bg(t.surface))
                 .accessibility_role(Role::Radio)
-                .accessibility_label(label.to_string())
+                // "Theme: System", not just "System": both pickers have one.
+                .accessibility_label(format!("{name}: {label}"))
                 .accessibility_selected(on)
                 .on_click(cx.listener(move |this, _, cx| pick(this, i, cx)))
                 .child(
