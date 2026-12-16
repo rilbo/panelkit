@@ -7,6 +7,7 @@ use prism::Element;
 use prism::prelude::*;
 use prism::ui::{self, Theme};
 use rust_i18n::t;
+use std::time::Duration;
 
 /// Lines kept in memory (older ones drop off).
 const MAX_LINES: usize = 800;
@@ -19,6 +20,13 @@ const SHORTCUTS: [(&str, &str); 4] = [
     ("console.shortcut.whitelist", "whitelist list"),
     ("console.shortcut.reload_whitelist", "whitelist reload"),
 ];
+
+/// One console line: set, so every platform measures what it draws (Windows
+/// measured them about 2 pt short, and the end stayed out of reach).
+const LINE_HEIGHT: f32 = 16.;
+
+/// When the console follows the end a second time after new lines.
+const FOLLOW_AGAIN: Duration = Duration::from_millis(150);
 
 pub struct Console {
     api: InstanceApi,
@@ -167,11 +175,13 @@ impl Render for Console {
                     ])
                     .font_mono()
                     .text_size(12.)
+                    .line_height(px(LINE_HEIGHT))
                     .into_element();
                 }
                 text(line)
                     .font_mono()
                     .text_size(12.)
+                    .line_height(px(LINE_HEIGHT))
                     .text_color(color)
                     .into_element()
             })
@@ -180,7 +190,7 @@ impl Render for Console {
         // Follow the end once the new lines are laid out: a scroll asked
         // for when they arrive lands on the old end, one line short.
         let lines = div()
-            .gap(6.)
+            .gap(4.)
             .when(empty, |s| {
                 s.child(
                     text(t!("console.empty"))
@@ -193,12 +203,22 @@ impl Render for Console {
             .on_layout(cx.listener(|this, _, cx| {
                 if this.follow {
                     cx.scroll_to("console-log", 0., f32::MAX, false);
+                    // Windows measures the scroll view's content a moment
+                    // later: once more then, or it stops above the end.
+                    cx.spawn(async move |this, cx| {
+                        cx.sleep(FOLLOW_AGAIN).await;
+                        cx.update_entity(&this, |c, cx| {
+                            if c.follow {
+                                cx.scroll_to("console-log", 0., f32::MAX, false);
+                            }
+                        });
+                    });
                 }
             }));
         let log = scroll()
             .id("console-log")
             .flex_1()
-            .min_h(px(240.))
+            .min_h(px(120.))
             .px(12.)
             .py(4.)
             .child(lines);
