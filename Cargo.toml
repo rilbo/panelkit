@@ -29,3 +29,10 @@ prism-build = { package = "prismsdk-build", version = "=0.7.4" }
 
 [dev-dependencies]
 serde_yaml = "0.9"
+
+# Prism's main branch, until the next release: it has the fix for dark-theme
+# placeholders on Windows (0xtlt/prismsdk#355, merged in #356). Drop this
+# block and bump the versions above once 0.7.5 is on crates.io.
+[patch.crates-io]
+prismsdk = { git = "https://github.com/0xtlt/prismsdk", rev = "987659ebb9c6f395e27cc58c88ef13bd8a5e3c59" }
+prismsdk-build = { git = "https://github.com/0xtlt/prismsdk", rev = "987659ebb9c6f395e27cc58c88ef13bd8a5e3c59" }

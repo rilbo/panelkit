@@ -1829,8 +1829,7 @@ dependencies = [
 [[package]]
 name = "prismsdk"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df3f4d902a52deacbdc5da20d941c9d68a6ee7f048857a742e90e245651c62db"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "prismsdk-android",
  "prismsdk-core",
@@ -1848,8 +1847,7 @@ dependencies = [
 [[package]]
 name = "prismsdk-android"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e7ffd63d209b9d3a7d7dafb5648fc9739db1fa99054bf199a3dbaaeff0298dd"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "base64 0.22.1",
  "jni-sys",
@@ -1862,14 +1860,12 @@ dependencies = [
 [[package]]
 name = "prismsdk-apple-build"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a54c7dd17d379e1c2254cdac5e064366e48f476631265a2688eea9a3941c05ed"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 
 [[package]]
 name = "prismsdk-build"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9fe837d74bcee12223222373529ba8a7766991d97f93ee5eb27ff23ac14e15ce"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "png",
  "prismsdk-apple-build",
@@ -1880,8 +1876,7 @@ dependencies = [
 [[package]]
 name = "prismsdk-core"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "438018d7c622430d87386d88eed21f3d6a965f67658509e4d8c89c8814d24ca4"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "gltf-json",
  "hmac 0.12.1",
@@ -1893,8 +1888,7 @@ dependencies = [
 [[package]]
 name = "prismsdk-http"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16b9efe5665c9e38e37a1cf9a8655a8843560f3e032b65780ea55771fb1218d7"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "getrandom 0.3.4",
  "prismsdk-core",
@@ -1906,8 +1900,7 @@ dependencies = [
 [[package]]
 name = "prismsdk-ios"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65a2049aa56e82eeefb90aa91d567ae98c7aff4d4f7e71b475b8a811a1f31c25"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "block2",
  "dispatch2",
@@ -1925,8 +1918,7 @@ dependencies = [
 [[package]]
 name = "prismsdk-linux"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1792d69f2b0c0d3f903d14223141921e407f3d21944253e349be96e6cf7bc54"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "glow",
  "gtk4",
@@ -1938,8 +1930,7 @@ dependencies = [
 [[package]]
 name = "prismsdk-macos"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ebf48cd6ce01f058c0c8320d90f551dd9fe866e2fb629a7c729f5ecb400602e"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "block2",
  "dispatch2",
@@ -1957,8 +1948,7 @@ dependencies = [
 [[package]]
 name = "prismsdk-native"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7f24017aec9e97d58a758a7cd5dcaeb31d8c24faa792cb017642548b96ae54c"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "dispatch2",
  "glow",
@@ -1975,8 +1965,7 @@ dependencies = [
 [[package]]
 name = "prismsdk-push"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8839121dac3a28f4a6b275c7421e349c61fd89d1d2dd06146bfac073eaa4e58c"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -1991,8 +1980,7 @@ dependencies = [
 [[package]]
 name = "prismsdk-ui"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "190d5c8057461c385b67dd2a56e85e97fa4bc63ec942cd2da565c4c2a24d6935"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "prismsdk-core",
 ]
@@ -2000,8 +1988,7 @@ dependencies = [
 [[package]]
 name = "prismsdk-watchos"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4c7981c54e0cd13ecb3b66510eb329c0cfa720d7360c61285348a20698b76c73"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "dispatch2",
  "prismsdk-apple-build",
@@ -2013,8 +2000,7 @@ dependencies = [
 [[package]]
 name = "prismsdk-web"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "49a9e94fd909446e0e86ba6c34a541ea6dc8d1719ecfd4fc50100cf4310f169d"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "axum",
  "flate2",
@@ -2031,8 +2017,7 @@ dependencies = [
 [[package]]
 name = "prismsdk-windows"
 version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0761006d3cc0bf1a9dad9f3e736e9d696eaa48592dccda17fbd880d891222fd8"
+source = "git+https://github.com/0xtlt/prismsdk?rev=987659ebb9c6f395e27cc58c88ef13bd8a5e3c59#987659ebb9c6f395e27cc58c88ef13bd8a5e3c59"
 dependencies = [
  "glow",
  "prismsdk-build",
