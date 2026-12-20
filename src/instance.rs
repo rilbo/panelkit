@@ -8,12 +8,13 @@ use crate::files::Files;
 use crate::instances::Action;
 use crate::login;
 use crate::settings::Settings;
-use crate::state::{self, Conn};
+use crate::state;
 use amp_client::{Error, Instance, InstanceApi, Status};
 use prism::Alert;
 use prism::Element;
 use prism::prelude::*;
 use prism::ui::{self, Theme};
+use rust_i18n::t;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -25,11 +26,12 @@ enum Section {
     Backups,
 }
 
+/// The tabs and their label keys.
 const SECTIONS: [(Section, &str); 4] = [
-    (Section::Console, "Console"),
-    (Section::Files, "Fichiers"),
-    (Section::Settings, "Réglages"),
-    (Section::Backups, "Sauvegardes"),
+    (Section::Console, "server.tab.console"),
+    (Section::Files, "server.tab.files"),
+    (Section::Settings, "server.tab.settings"),
+    (Section::Backups, "server.tab.backups"),
 ];
 
 struct Parts {
@@ -85,20 +87,25 @@ impl InstanceScreen {
                 else {
                     return;
                 };
-                // The instance record (running, endpoints) every 5 polls, or until known.
+                // The instance record (running, endpoints) every 4 polls, or on
+                // every poll while it is unknown, starting or stopping.
                 let need_record = ticks.is_multiple_of(4)
                     || cx
-                        .update_entity(&this, |s, _| s.inst.is_none())
+                        .update_entity(&this, |s, cx| {
+                            s.inst
+                                .as_ref()
+                                .is_none_or(|i| state::shown(cx, i).0.is_transitioning())
+                        })
                         .unwrap_or(false);
                 if need_record {
                     let p = panel.clone();
                     let rec = cx.background(move || p.instances()).await;
                     let alive = cx.update_entity(&this, |s, cx| match rec {
                         Ok(list) => {
-                            cx.update_global(|c: &mut Conn| c.instances = list.clone());
+                            state::saw_list(cx, list.clone());
                             s.inst = list.into_iter().find(|i| i.id == s.id);
                             if s.inst.is_none() {
-                                s.error = Some("Ce serveur n'existe plus.".into());
+                                s.error = Some(t!("server.gone").into_owned());
                             }
                         }
                         Err(Error::Unauthorized) => login::sign_out(cx),
@@ -114,6 +121,7 @@ impl InstanceScreen {
                         let alive = cx.update_entity(&this, |s, cx| match res {
                             Ok(up) => {
                                 s.error = None;
+                                state::saw_live(cx, &s.id, up.status.state);
                                 s.status = Some(up.status.clone());
                                 if !up.console_entries.is_empty()
                                     && let Some(p) = &s.parts
@@ -176,6 +184,7 @@ impl InstanceScreen {
             return;
         };
         self.busy = true;
+        state::begin(cx, &inst, what);
         state::run_bg(
             cx,
             move || what.run(&panel, &inst),
@@ -183,7 +192,10 @@ impl InstanceScreen {
                 s.busy = false;
                 match r {
                     Ok(()) => state::toast_ok(cx, what.done()),
-                    Err(e) => state::toast_error(cx, state::describe(&e)),
+                    Err(e) => {
+                        state::cancel(cx, &s.id);
+                        state::toast_error(cx, state::describe(&e));
+                    }
                 }
             },
         );
@@ -197,7 +209,7 @@ impl InstanceScreen {
             cx,
             move || api.kill(),
             |_, r, cx| match r {
-                Ok(()) => state::toast_ok(cx, "Serveur coupé net"),
+                Ok(()) => state::toast_ok(cx, t!("server.killed")),
                 Err(e) => state::toast_error(cx, state::describe(&e)),
             },
         );
@@ -211,7 +223,7 @@ impl InstanceScreen {
             cx,
             move || api.update_app(),
             |_, r, cx| match r {
-                Ok(()) => state::toast_ok(cx, "Mise à jour du jeu lancée"),
+                Ok(()) => state::toast_ok(cx, t!("server.update_started")),
                 Err(e) => state::toast_error(cx, state::describe(&e)),
             },
         );
@@ -223,18 +235,20 @@ impl InstanceScreen {
         };
         let name = inst.label().to_string();
         cx.show_alert(
-            Alert::new(format!("Supprimer « {name} » ?"))
-                .message("Le serveur, son monde et tous ses fichiers seront effacés du VPS. Fais une sauvegarde et télécharge-la avant si tu veux les garder. Impossible d'annuler.")
+            Alert::new(t!("common.delete_named", name = name))
+                .message(t!("server.delete_message"))
                 .destructive(
-                    "Supprimer définitivement",
+                    t!("server.delete_forever"),
                     Rc::new(move |_: &ClickEvent, app: &mut App| {
-                        let Some(panel) = state::panel(app) else { return };
+                        let Some(panel) = state::panel(app) else {
+                            return;
+                        };
                         let name = inst.instance_name.clone();
                         app.spawn(async move |cx| {
                             let r = cx.background(move || panel.delete_instance(&name)).await;
                             cx.update(|app| match r {
                                 Ok(()) => {
-                                    state::toast_ok(app, "Suppression lancée");
+                                    state::toast_ok(app, t!("server.delete_started"));
                                     app.navigate_root("/servers");
                                 }
                                 Err(e) => state::toast_error(app, state::describe(&e)),
@@ -242,7 +256,7 @@ impl InstanceScreen {
                         });
                     }),
                 )
-                .cancel("Annuler"),
+                .cancel(t!("common.cancel")),
         );
     }
 }
@@ -254,22 +268,18 @@ impl Render for InstanceScreen {
             .inst
             .as_ref()
             .map(|i| i.label().to_string())
-            .unwrap_or_else(|| "Serveur".into());
+            .unwrap_or_else(|| t!("server.fallback_title").into_owned());
         let Some(inst) = self.inst.clone() else {
             let mut b = div().items_center().p(40.).gap(12.);
             b = match &self.error {
                 Some(e) => b.child(text(e.clone()).text_size(14.).text_color(t.danger)),
-                None => b.child(ui::spinner().label("Chargement…")),
+                None => b.child(ui::spinner().label(t!("common.loading"))),
             };
             return screen(title).bg(t.background).child(b);
         };
-        let state_now = self
-            .status
-            .as_ref()
-            .map(|s| s.state)
-            .unwrap_or(inst.app_state);
-        let (label, tone) = state::state_label(state_now, inst.running);
-        let running = inst.running && state_now.is_running();
+        let (state_now, on) = state::shown(cx, &inst);
+        let (label, tone) = state::state_label(state_now, on);
+        let running = on && state_now.is_running();
         let busy = self.busy || state_now.is_transitioning();
 
         // Header: name, state, address, actions.
@@ -277,23 +287,23 @@ impl Render for InstanceScreen {
         if running {
             actions = actions
                 .child(
-                    ui::button("Arrêter")
+                    ui::button(t!("common.stop"))
                         .secondary()
                         .disabled(busy)
                         .on_click(cx.listener(|this, _, cx| this.act(Action::Stop, cx))),
                 )
                 .child(
-                    ui::button("Redémarrer")
+                    ui::button(t!("common.restart"))
                         .secondary()
                         .disabled(busy)
                         .on_click(cx.listener(|this, _, cx| this.act(Action::Restart, cx))),
                 );
         } else {
             actions = actions.child(
-                ui::button(if inst.running {
-                    "Démarrer"
+                ui::button(if on {
+                    t!("common.start")
                 } else {
-                    "Allumer l'instance"
+                    t!("server.power_on")
                 })
                 .disabled(busy)
                 .on_click(cx.listener(|this, _, cx| this.act(Action::Start, cx))),
@@ -301,20 +311,21 @@ impl Render for InstanceScreen {
         }
         let more = prism::Menu::new()
             .item(
-                prism::MenuItem::new("Mettre à jour le jeu")
+                prism::MenuItem::new(t!("server.update_game"))
                     .on_select(cx.listener(|this, _, cx| this.update_game(cx))),
             )
             .item(
-                prism::MenuItem::new("Couper net (sans sauvegarder)")
+                prism::MenuItem::new(t!("server.kill"))
                     .on_select(cx.listener(|this, _, cx| this.kill(cx))),
             )
             .separator()
             .item(
-                prism::MenuItem::new("Supprimer le serveur…")
+                prism::MenuItem::new(t!("server.delete"))
                     .destructive()
                     .on_select(cx.listener(|this, _, cx| this.confirm_delete(cx))),
             );
-        actions = actions.child(crate::theme::menu_button(cx, "Plus…", true).on_click_menu(more));
+        actions = actions
+            .child(crate::theme::menu_button(cx, &t!("server.more"), true).on_click_menu(more));
 
         let mut header = div().gap(12.).child(
             div()
@@ -332,15 +343,16 @@ impl Render for InstanceScreen {
                                 .items_center()
                                 .gap(10.)
                                 .child(text(inst.label().to_string()).text_size(20.).semibold())
-                                .child(state::pill(cx, label, tone)),
+                                .child(state::pill(cx, &label, tone)),
                         )
                         .child(
                             text(match &self.status {
-                                Some(s) if running && !s.uptime.is_empty() => format!(
-                                    "{} · en ligne depuis {}",
-                                    inst.module,
-                                    state::uptime(&s.uptime)
-                                ),
+                                Some(s) if running && !s.uptime.is_empty() => t!(
+                                    "server.running_since",
+                                    game = inst.module,
+                                    uptime = state::uptime(&s.uptime)
+                                )
+                                .into_owned(),
                                 _ => inst.module.clone(),
                             })
                             .text_size(13.)
@@ -361,15 +373,15 @@ impl Render for InstanceScreen {
                     .child(
                         text(
                             e.display_name
-                                .replace("Minecraft Server Address", "Adresse du jeu")
-                                .replace("SFTP Server", "SFTP"),
+                                .replace("Minecraft Server Address", &t!("server.game_address"))
+                                .replace("SFTP Server", &t!("server.sftp")),
                         )
                         .text_size(12.)
                         .text_color(t.muted),
                     )
                     .child(text(e.endpoint.clone()).font_mono().text_size(13.))
                     .child(
-                        ui::button("Copier")
+                        ui::button(t!("common.copy"))
                             .small()
                             .ghost()
                             .copy_on_click(e.endpoint.clone()),
@@ -392,15 +404,15 @@ impl Render for InstanceScreen {
             if let Some(m) = s.cpu() {
                 g = g.child(state::gauge(
                     cx,
-                    "CPU",
-                    format!("{:.0} %", m.raw_value),
+                    &t!("common.gauge.cpu"),
+                    state::percent(m.raw_value),
                     m.fraction(),
                 ));
             }
             if let Some(m) = s.memory() {
                 g = g.child(state::gauge(
                     cx,
-                    "RAM",
+                    &t!("common.gauge.ram"),
                     format!("{} / {}", state::mb(m.raw_value), state::mb(m.max_value)),
                     m.fraction(),
                 ));
@@ -408,7 +420,7 @@ impl Render for InstanceScreen {
             if let Some(m) = s.players() {
                 g = g.child(state::gauge(
                     cx,
-                    "Joueurs",
+                    &t!("common.gauge.players"),
                     format!("{:.0} / {:.0}", m.raw_value, m.max_value),
                     m.fraction(),
                 ));
@@ -416,7 +428,7 @@ impl Render for InstanceScreen {
             if let Some(m) = s.metrics.get("TPS") {
                 g = g.child(state::gauge_good(
                     cx,
-                    "TPS",
+                    &t!("common.gauge.tps"),
                     format!("{:.0} / {:.0}", m.raw_value, m.max_value),
                     m.fraction(),
                 ));
@@ -431,7 +443,8 @@ impl Render for InstanceScreen {
             .iter()
             .position(|(s, _)| *s == self.section)
             .unwrap_or(0);
-        let labels: Vec<&str> = SECTIONS.iter().map(|(_, l)| *l).collect();
+        let labels: Vec<String> = SECTIONS.iter().map(|(_, k)| t!(*k).into_owned()).collect();
+        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         let tabs = state::segmented(cx, &labels, index, |this: &mut InstanceScreen, i| {
             if let Some((s, _)) = SECTIONS.get(i) {
                 this.section = *s;
@@ -449,10 +462,18 @@ impl Render for InstanceScreen {
                 .items_center()
                 .gap(10.)
                 .p(28.)
-                .child(text("L'instance est éteinte").text_size(17.).semibold())
-                .child(text("Allume-la pour voir la console, les fichiers, les réglages et les sauvegardes.").text_size(14.).text_color(t.muted))
+                .child(text(t!("server.off_title")).text_size(17.).semibold())
+                .child(
+                    text(t!("server.off_body"))
+                        .text_size(14.)
+                        .text_color(t.muted),
+                )
                 .into_element(),
-            None => div().items_center().p(30.).child(ui::spinner().label("Connexion au serveur…")).into_element(),
+            None => div()
+                .items_center()
+                .p(30.)
+                .child(ui::spinner().label(t!("server.connecting")))
+                .into_element(),
         };
 
         screen(title).bg(t.background).child(

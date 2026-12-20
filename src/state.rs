@@ -1,10 +1,14 @@
 //! Shared state (the signed-in panel, the last instance list) and small
 //! formatting helpers.
 
+use crate::instances::Action;
 use amp_client::{AppState, Error, Instance, Panel};
 use prism::Div;
 use prism::prelude::*;
 use prism::ui::{self, Theme};
+use rust_i18n::t;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 /// The signed-in panel, set by the sign-in screen.
 #[derive(Default)]
@@ -12,6 +16,113 @@ pub struct Conn {
     pub panel: Option<Panel>,
     /// The last instance list, so a detail screen can open at once.
     pub instances: Vec<Instance>,
+    /// What an instance said itself, and when (its screen asks every 1.5 s).
+    /// The panel's list can lag several seconds behind it.
+    live: HashMap<String, (AppState, Instant)>,
+    /// Start / stop / restart asked for, until the state moves.
+    pending: HashMap<String, Pending>,
+}
+
+struct Pending {
+    action: Action,
+    /// The state when it was asked for: once it changes, the action shows.
+    from: (AppState, bool),
+    at: Instant,
+}
+
+/// How long an instance's own word beats the panel's list.
+const LIVE_FOR: Duration = Duration::from_secs(10);
+/// How long an action shows before we trust the list again.
+const PENDING_FOR: Duration = Duration::from_secs(60);
+
+/// The freshest known state and whether the instance itself is on.
+fn observed(
+    live: &HashMap<String, (AppState, Instant)>,
+    inst: &Instance,
+    now: Instant,
+) -> (AppState, bool) {
+    match live.get(&inst.id) {
+        Some((s, at)) if now.duration_since(*at) < LIVE_FOR => (*s, true),
+        _ => (inst.app_state, inst.running),
+    }
+}
+
+/// The state to show and whether the instance is on: an action just asked
+/// for, else what the instance said in the last seconds, else the list.
+pub fn shown(cx: &App, inst: &Instance) -> (AppState, bool) {
+    match cx.try_global::<Conn>() {
+        Some(c) => shown_in(c, inst, Instant::now()),
+        None => (inst.app_state, inst.running),
+    }
+}
+
+fn shown_in(c: &Conn, inst: &Instance, now: Instant) -> (AppState, bool) {
+    match c.pending.get(&inst.id) {
+        Some(p) if now.duration_since(p.at) < PENDING_FOR => (p.action.leads_to(), true),
+        _ => observed(&c.live, inst, now),
+    }
+}
+
+/// Shows an action at once on every screen, before the panel reports it.
+pub fn begin(cx: &mut App, inst: &Instance, action: Action) {
+    cx.update_global(|c: &mut Conn| {
+        let from = observed(&c.live, inst, Instant::now());
+        c.pending.insert(
+            inst.id.clone(),
+            Pending {
+                action,
+                from,
+                at: Instant::now(),
+            },
+        );
+    });
+}
+
+/// The action failed: show the real state again.
+pub fn cancel(cx: &mut App, id: &str) {
+    cx.update_global(|c: &mut Conn| c.pending.remove(id));
+}
+
+/// A fresh instance list from the panel.
+pub fn saw_list(cx: &mut App, list: Vec<Instance>) {
+    cx.update_global(|c: &mut Conn| {
+        c.instances = list;
+        settle(c);
+    });
+}
+
+/// What the instance itself just said. Re-renders only when it changes.
+pub fn saw_live(cx: &mut App, id: &str, state: AppState) {
+    let changed = cx
+        .try_global::<Conn>()
+        .and_then(|c| c.live.get(id))
+        .is_none_or(|(s, _)| *s != state);
+    let write = |c: &mut Conn| {
+        c.live.insert(id.to_string(), (state, Instant::now()));
+        settle(c);
+    };
+    if changed {
+        cx.update_global(write);
+    } else {
+        cx.update_global_quiet(write);
+    }
+}
+
+/// Drops the actions whose state has moved on (or that waited too long).
+fn settle(c: &mut Conn) {
+    let now = Instant::now();
+    let Conn {
+        instances,
+        pending,
+        live,
+        ..
+    } = c;
+    pending.retain(|id, p| {
+        let Some(inst) = instances.iter().find(|i| &i.id == id) else {
+            return false;
+        };
+        observed(live, inst, now) == p.from && now.duration_since(p.at) < PENDING_FOR
+    });
 }
 
 pub fn panel(cx: &App) -> Option<Panel> {
@@ -29,20 +140,19 @@ pub const KEY_USER: &str = "account.user";
 /// Secure storage key of the remember token.
 pub const KEY_TOKEN: &str = "account.token";
 
-/// An error in French, for people.
+/// An error in the UI language, for people.
 pub fn describe(e: &Error) -> String {
     match e {
-        Error::InvalidUrl(_) => "Adresse du panel invalide. Exemple : srv123456.hstgr.cloud".into(),
-        Error::Network(d) => {
-            format!("Impossible de joindre le panel. Vérifie l'adresse et ta connexion. ({d})")
-        }
-        Error::Http { status, .. } => format!("Le panel a répondu une erreur HTTP {status}."),
-        Error::Unauthorized => "Session expirée ou droits insuffisants. Reconnecte-toi.".into(),
-        Error::Api(r) => format!("Le panel a refusé : {r}"),
-        Error::Decode(d) => format!("Réponse inattendue du panel ({d})."),
-        Error::Io(d) => format!("Erreur de fichier : {d}"),
-        Error::Cancelled => "Annulé.".into(),
+        Error::InvalidUrl(_) => t!("common.error.invalid_url"),
+        Error::Network(d) => t!("common.error.network", detail = d),
+        Error::Http { status, .. } => t!("common.error.http", status = status),
+        Error::Unauthorized => t!("common.error.unauthorized"),
+        Error::Api(r) => t!("common.error.api", reason = r),
+        Error::Decode(d) => t!("common.error.decode", detail = d),
+        Error::Io(d) => t!("common.error.io", detail = d),
+        Error::Cancelled => t!("common.error.cancelled"),
     }
+    .into_owned()
 }
 
 pub fn toast_error(cx: &mut App, msg: impl Into<String>) {
@@ -63,26 +173,30 @@ pub enum Tone {
 }
 
 /// The state in words and its tone.
-pub fn state_label(state: AppState, instance_running: bool) -> (&'static str, Tone) {
-    if !instance_running {
-        return ("Instance éteinte", Tone::Off);
-    }
-    match state {
-        AppState::Ready => ("En ligne", Tone::Ok),
-        AppState::Starting | AppState::PreStart | AppState::Configuring => {
-            ("Démarrage…", Tone::Busy)
+pub fn state_label(state: AppState, instance_running: bool) -> (String, Tone) {
+    let (key, tone) = if !instance_running {
+        ("common.status.instance_off", Tone::Off)
+    } else {
+        match state {
+            AppState::Ready => ("common.status.online", Tone::Ok),
+            AppState::Starting | AppState::PreStart | AppState::Configuring => {
+                ("common.status.starting", Tone::Busy)
+            }
+            AppState::Restarting => ("common.status.restarting", Tone::Busy),
+            AppState::Stopping | AppState::PreparingForSleep => {
+                ("common.status.stopping", Tone::Busy)
+            }
+            AppState::Installing => ("common.status.installing", Tone::Busy),
+            AppState::Updating => ("common.status.updating", Tone::Busy),
+            AppState::Sleeping => ("common.status.sleeping", Tone::Off),
+            AppState::Failed => ("common.status.failed", Tone::Bad),
+            AppState::Suspended => ("common.status.suspended", Tone::Bad),
+            AppState::AwaitingUserInput => ("common.status.awaiting_input", Tone::Busy),
+            AppState::Stopped | AppState::Undefined => ("common.status.stopped", Tone::Off),
+            _ => ("common.status.unknown", Tone::Off),
         }
-        AppState::Restarting => ("Redémarrage…", Tone::Busy),
-        AppState::Stopping | AppState::PreparingForSleep => ("Arrêt…", Tone::Busy),
-        AppState::Installing => ("Installation…", Tone::Busy),
-        AppState::Updating => ("Mise à jour…", Tone::Busy),
-        AppState::Sleeping => ("En veille", Tone::Off),
-        AppState::Failed => ("En échec", Tone::Bad),
-        AppState::Suspended => ("Suspendu", Tone::Bad),
-        AppState::AwaitingUserInput => ("Action requise", Tone::Busy),
-        AppState::Stopped | AppState::Undefined => ("Arrêté", Tone::Off),
-        _ => ("Inconnu", Tone::Off),
-    }
+    };
+    (t!(key).into_owned(), tone)
 }
 
 /// A status: a small colored dot and the state.
@@ -102,17 +216,33 @@ pub fn pill(cx: &App, label: &str, tone: Tone) -> Div {
         .child(text(label.to_string()).text_size(12.).text_color(t.muted))
 }
 
-/// `12042 MB` → `11,8 Go`.
+/// `11.8` with the UI language's decimal separator (`11,8` in French).
+fn decimal(v: f64) -> String {
+    format!("{v:.1}").replace('.', &t!("common.units.decimal_separator"))
+}
+
+/// A percentage: `42 %` in French, `42%` in English.
+pub fn percent(v: f64) -> String {
+    t!("common.percent", n = format!("{v:.0}")).into_owned()
+}
+
+/// `12042 MB` → `11,8 Go` (`11.8 GB` in English).
 pub fn mb(v: f64) -> String {
     if v >= 1024. {
-        format!("{:.1} Go", v / 1024.).replace('.', ",")
+        format!("{} {}", decimal(v / 1024.), t!("common.units.gb"))
     } else {
-        format!("{v:.0} Mo")
+        format!("{v:.0} {}", t!("common.units.mb"))
     }
 }
 
 pub fn bytes(n: u64) -> String {
-    const UNITS: [&str; 5] = ["o", "Ko", "Mo", "Go", "To"];
+    const UNITS: [&str; 5] = [
+        "common.units.b",
+        "common.units.kb",
+        "common.units.mb",
+        "common.units.gb",
+        "common.units.tb",
+    ];
     let mut v = n as f64;
     let mut u = 0;
     while v >= 1024. && u < UNITS.len() - 1 {
@@ -120,13 +250,13 @@ pub fn bytes(n: u64) -> String {
         u += 1;
     }
     if u == 0 {
-        format!("{n} o")
+        format!("{n} {}", t!(UNITS[0]))
     } else {
-        format!("{v:.1} {}", UNITS[u]).replace('.', ",")
+        format!("{} {}", decimal(v), t!(UNITS[u]))
     }
 }
 
-/// `0:11:15:31` (d:h:m:s) → `11 h 15 min`.
+/// `0:11:15:31` (d:h:m:s) → `11 h 15 min` (`11h 15m` in English).
 pub fn uptime(s: &str) -> String {
     let parts: Vec<u64> = s.split([':', '.']).filter_map(|p| p.parse().ok()).collect();
     let (d, h, m) = match parts.as_slice() {
@@ -135,10 +265,11 @@ pub fn uptime(s: &str) -> String {
         _ => return s.to_string(),
     };
     match (d, h) {
-        (0, 0) => format!("{m} min"),
-        (0, h) => format!("{h} h {m:02} min"),
-        (d, h) => format!("{d} j {h} h"),
+        (0, 0) => t!("common.uptime.minutes", m = m),
+        (0, h) => t!("common.uptime.hours", h = h, m = format!("{m:02}")),
+        (d, h) => t!("common.uptime.days", d = d, h = h),
     }
+    .into_owned()
 }
 
 /// Milliseconds since 1970 → the date and time in the user's locale and time zone.
@@ -278,14 +409,80 @@ pub fn run_bg<T: 'static, R: Send + 'static>(
 mod tests {
     use super::*;
 
+    fn inst(state: AppState, running: bool) -> Instance {
+        Instance {
+            id: "a".into(),
+            app_state: state,
+            running,
+            ..Default::default()
+        }
+    }
+
+    /// The panel's list lags: an action shows at once and stays until the
+    /// list (or the instance itself) moves away from where it was.
+    #[test]
+    fn actions_show_before_the_list_catches_up() {
+        let now = Instant::now();
+        let mut c = Conn {
+            instances: vec![inst(AppState::Stopped, true)],
+            ..Default::default()
+        };
+        let pending = |action, from| Pending {
+            action,
+            from,
+            at: now,
+        };
+        c.pending.insert(
+            "a".into(),
+            pending(Action::Start, (AppState::Stopped, true)),
+        );
+        settle(&mut c);
+        assert_eq!(shown_in(&c, &c.instances[0], now).0, AppState::Starting);
+        c.instances = vec![inst(AppState::Ready, true)];
+        settle(&mut c);
+        assert!(c.pending.is_empty());
+        assert_eq!(shown_in(&c, &c.instances[0], now).0, AppState::Ready);
+
+        // Restart: the stale list still says Ready, the instance says Stopping.
+        c.pending.insert(
+            "a".into(),
+            pending(Action::Restart, (AppState::Ready, true)),
+        );
+        settle(&mut c);
+        assert_eq!(shown_in(&c, &c.instances[0], now).0, AppState::Restarting);
+        c.live.insert("a".into(), (AppState::Stopping, now));
+        settle(&mut c);
+        assert_eq!(shown_in(&c, &c.instances[0], now).0, AppState::Stopping);
+        // Then the instance's word gets old: the list again.
+        let later = now + LIVE_FOR + Duration::from_secs(1);
+        assert_eq!(shown_in(&c, &c.instances[0], later).0, AppState::Ready);
+    }
+
+    /// The only test that changes the (process-wide) locale: French, then English.
     #[test]
     fn formats() {
+        rust_i18n::set_locale("fr");
         assert_eq!(mb(512.), "512 Mo");
         assert_eq!(mb(12042.), "11,8 Go");
         assert_eq!(bytes(10), "10 o");
         assert_eq!(bytes(1536), "1,5 Ko");
         assert_eq!(uptime("0:11:15:31"), "11 h 15 min");
+        assert_eq!(uptime("0:11:05:31"), "11 h 05 min");
         assert_eq!(uptime("0:00:05:00"), "5 min");
         assert_eq!(uptime("2:03:00:00"), "2 j 3 h");
+        assert_eq!(percent(41.6), "42 %");
+        assert_eq!(state_label(AppState::Ready, true).0, "En ligne");
+
+        rust_i18n::set_locale("en");
+        assert_eq!(mb(512.), "512 MB");
+        assert_eq!(mb(12042.), "11.8 GB");
+        assert_eq!(bytes(10), "10 B");
+        assert_eq!(bytes(1536), "1.5 KB");
+        assert_eq!(uptime("0:11:15:31"), "11h 15m");
+        assert_eq!(uptime("0:11:05:31"), "11h 05m");
+        assert_eq!(uptime("0:00:05:00"), "5m");
+        assert_eq!(uptime("2:03:00:00"), "2d 3h");
+        assert_eq!(percent(41.6), "42%");
+        assert_eq!(state_label(AppState::Ready, true).0, "Online");
     }
 }
