@@ -22,7 +22,7 @@ jobs:
       - name: Install the Prism CLI
         uses: taiki-e/cache-cargo-install-action@v2
         with:
-          tool: prismsdk-cli@0.7.4
+          tool: prismsdk-cli@0.7.5
 
       - name: Read the version
         id: version

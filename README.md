@@ -52,7 +52,7 @@ PanelKit is written in Rust with [Prism](https://github.com/0xtlt/prismsdk)
 (native AppKit on macOS, WinUI on Windows).
 
 ```sh
-cargo install prismsdk-cli --version 0.7.4   # the `prism` command
+cargo install prismsdk-cli --version 0.7.5   # the `prism` command
 prism run macos                               # run (debug)
 prism build macos                             # release .app
 prism build windows                           # a zip for Windows (preview, see CONTRIBUTING.md)
