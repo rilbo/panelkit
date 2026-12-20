@@ -35,16 +35,27 @@ web interface.
 
 ## Install
 
-1. Download the latest `PanelKit-<version>-macos.dmg` from
-   [Releases](https://github.com/rilbo/panelkit/releases) (one universal build
-   for Apple silicon and Intel Macs, macOS 13 or later).
+Downloads are on the [Releases](https://github.com/rilbo/panelkit/releases)
+page.
+
+### macOS
+
+1. Download `PanelKit-<version>-macos.dmg` (one universal build for Apple
+   silicon and Intel Macs, macOS 13 or later).
 2. Open it and drag **PanelKit** to **Applications**.
 3. First launch: the app is not notarized by Apple yet, so macOS blocks it
    once. Open **System Settings → Privacy & Security**, scroll down and click
    **Open Anyway** next to PanelKit. (Or, in Terminal:
    `xattr -dr com.apple.quarantine /Applications/PanelKit.app`.)
 
-Windows builds are next.
+### Windows (preview)
+
+1. Download `PanelKit-<version>-windows-x64.zip` (Windows 11, 64-bit).
+2. Right-click it, **Extract All…**, and keep the **PanelKit** folder
+   wherever you like: `panelkit.exe` needs the files next to it.
+3. Open `panelkit.exe`. First launch: the app is not signed yet, so
+   SmartScreen may say *Windows protected your PC*. Click **More info**, then
+   **Run anyway**.
 
 ## Build from source
 
