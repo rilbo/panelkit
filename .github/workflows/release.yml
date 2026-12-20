@@ -1,7 +1,9 @@
 name: Release
 
 # Push a tag such as v0.2.0 (it must match `version` in Prism.toml) to publish
-# a universal macOS build (Apple silicon + Intel) as a GitHub release.
+# a universal macOS build (Apple silicon + Intel) and a Windows x64 zip as a
+# GitHub release. Run it by hand (workflow_dispatch) to get the builds as
+# workflow artifacts without publishing anything.
 on:
   push:
     tags: ["v*"]
@@ -22,7 +24,7 @@ jobs:
       - name: Install the Prism CLI
         uses: taiki-e/cache-cargo-install-action@v2
         with:
-          tool: prismsdk-cli@0.7.4
+          tool: prismsdk-cli@0.7.5
 
       - name: Read the version
         id: version
@@ -55,7 +57,6 @@ jobs:
           ditto -c -k --keepParent target/macos/PanelKit.app "dist/PanelKit-$V-macos.zip"
           mkdir dmg && cp -R target/macos/PanelKit.app dmg/ && ln -s /Applications dmg/Applications
           hdiutil create -volname PanelKit -srcfolder dmg -ov -format UDZO "dist/PanelKit-$V-macos.dmg"
-          cd dist && shasum -a 256 * > SHA256SUMS.txt && cat SHA256SUMS.txt
 
       - name: Upload the build
         uses: actions/upload-artifact@v4
@@ -63,12 +64,57 @@ jobs:
           name: PanelKit-macos
           path: dist/*
 
+  windows:
+    runs-on: windows-latest
+    env:
+      # One place for the WinUI runtime, for both the build and the packaging.
+      PRISM_WINAPPSDK_DIR: ${{ github.workspace }}\winappsdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install the Prism CLI
+        uses: taiki-e/cache-cargo-install-action@v2
+        with:
+          tool: prismsdk-cli@0.7.5
+
+      - name: Build the zip
+        run: prism build windows
+
+      - name: Rename it like the macOS build
+        shell: bash
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Prism.toml | head -1)
+          mkdir dist
+          mv "target/windows/panelkit-$VERSION-windows-x64.zip" "dist/PanelKit-$VERSION-windows-x64.zip"
+          ls -l dist
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: PanelKit-windows
+          path: dist/*
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
       - name: Publish the release
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          VERSION=${GITHUB_REF_NAME#v}
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --title "PanelKit ${{ steps.version.outputs.version }}" \
+            --repo "${{ github.repository }}" \
+            --title "PanelKit $VERSION" \
             --generate-notes \
-            --notes "Universal macOS build (Apple silicon and Intel), macOS 13 or later. The app is not notarized yet: see [Install](https://github.com/${{ github.repository }}#install) for the first launch."
+            --notes "Universal macOS build (Apple silicon and Intel), macOS 13 or later, and a Windows 11 x64 zip (preview). Neither is signed yet: see [Install](https://github.com/${{ github.repository }}#install) for the first launch."

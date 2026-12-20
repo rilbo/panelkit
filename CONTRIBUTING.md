@@ -20,7 +20,7 @@ You need Rust 1.94+ and Xcode (macOS) or MSVC/MinGW (Windows).
 ```sh
 git clone https://github.com/rilbo/panelkit
 cd panelkit
-cargo install prismsdk-cli --version 0.7.4 --locked   # the `prism` command
+cargo install prismsdk-cli --version 0.7.5 --locked   # the `prism` command
 prism run macos                                       # build and run (debug)
 ```
 
@@ -57,7 +57,7 @@ CI runs the same checks on every pull request.
 | `src/state.rs` | Shared pieces: connection, status pills, gauges, formatting. |
 | `locales/*.yml` | Every text the app shows, one file per language. |
 
-The UI is built with [Prism](https://github.com/0xtlt/prismsdk) 0.7.4,
+The UI is built with [Prism](https://github.com/0xtlt/prismsdk) 0.7.5,
 pinned on purpose because its API still moves between minor versions.
 
 ## Translations
