@@ -17,9 +17,10 @@ mod instances;
 mod login;
 mod settings;
 mod state;
+mod theme;
 
 use prism::prelude::*;
-use prism::ui::{self, Theme};
+use prism::ui;
 
 /// The app (`main.rs` calls it).
 pub fn run() {
@@ -30,10 +31,10 @@ pub fn run() {
         .min_size(760., 560.)
         .assets(concat!(env!("CARGO_MANIFEST_DIR"), "/assets"))
         .run(|cx| {
-            ui::set_theme(cx, theme());
+            ui::set_theme(cx, theme::theme());
             cx.set_global(state::Conn::default());
             Router::new()
-                .tint(rgb(0x7C5CFF))
+                .tint(theme::accent())
                 .route("/", |cx, _| cx.new_entity(login::Login::new))
                 .route("/servers", |cx, _| cx.new_entity(instances::Instances::new))
                 .route("/servers/new", |cx, _| cx.new_entity(create::Create::new))
@@ -43,18 +44,6 @@ pub fn run() {
                 })
                 .build(cx)
         });
-}
-
-/// The app's theme: the system's light or dark, with PanelKit's accent.
-fn theme() -> Theme {
-    // Development only: PANELKIT_DEV_THEME=light|dark forces one (screenshots).
-    #[cfg(debug_assertions)]
-    match std::env::var("PANELKIT_DEV_THEME").as_deref() {
-        Ok("light") => return Theme::light().accent(rgb(0x7C5CFF)).radius(10.),
-        Ok("dark") => return Theme::dark().accent(rgb(0x7C5CFF)).radius(10.),
-        _ => {}
-    }
-    Theme::system().accent(rgb(0x7C5CFF)).radius(10.)
 }
 
 /// Development only: PANELKIT_DEV_SIZE=1440x900 sets the window size (screenshots).

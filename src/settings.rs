@@ -170,6 +170,8 @@ impl Settings {
             let labels: Vec<String> = s.enum_values.values().cloned().collect();
             let selected = keys.iter().position(|k| *k == value);
             return picker(labels, selected)
+                .text_size(14.)
+                .w(px(240.))
                 .placeholder(if value.is_empty() {
                     "—".to_string()
                 } else {
@@ -186,6 +188,7 @@ impl Settings {
         let multiline = s.input_type.eq_ignore_ascii_case("textarea");
         if multiline {
             return text_area()
+                .text_size(14.)
                 .value(value)
                 .max_h(px(140.))
                 .w(px(320.))
@@ -195,7 +198,12 @@ impl Settings {
                 .into_element();
         }
         let mut input = text_input()
-            .w(px(320.))
+            .text_size(14.)
+            .border(1.)
+            .rounded(8.)
+            .border_color(t.surface_alt)
+            .bg(t.surface_alt)
+            .flex_1()
             .value(value)
             .placeholder(s.placeholder.clone())
             .capitalize(Capitalize::None)
@@ -212,6 +220,7 @@ impl Settings {
             .flex_row()
             .items_center()
             .gap(6.)
+            .w(px(240.))
             .child(input)
             .when(!s.suffix.is_empty(), |d| {
                 d.child(text(s.suffix.clone()).text_size(12.).text_color(t.muted))
@@ -230,7 +239,9 @@ impl Render for Settings {
                 .child(ui::spinner().label("Chargement des réglages…"));
         }
         if let Some(e) = &self.error {
-            return div().p(16.).child(text(e.clone()).text_color(t.danger));
+            return div()
+                .p(16.)
+                .child(text(e.clone()).text_size(14.).text_color(t.danger));
         }
         let q = self.query.trim().to_lowercase();
         let page = self.pages.get(self.page).cloned().unwrap_or_default();
@@ -264,7 +275,8 @@ impl Render for Settings {
             .map(|(name, list)| {
                 let rows: Vec<Element> = list
                     .iter()
-                    .map(|s| {
+                    .enumerate()
+                    .map(|(i, s)| {
                         let changed = self.draft.contains_key(&s.node);
                         div()
                             .flex_row()
@@ -272,7 +284,7 @@ impl Render for Settings {
                             .items_center()
                             .gap(12.)
                             .py(8.)
-                            .border_bottom(1., t.border)
+                            .when(i > 0, |d| d.border_top(1., t.border))
                             .child(
                                 div()
                                     .flex_1()
@@ -283,7 +295,7 @@ impl Render for Settings {
                                             .flex_row()
                                             .items_center()
                                             .gap(6.)
-                                            .child(text(s.name.clone()).medium())
+                                            .child(text(s.name.clone()).text_size(14.))
                                             .when(changed, |d| {
                                                 d.child(
                                                     text("modifié")
@@ -302,7 +314,7 @@ impl Render for Settings {
                                     .when(!s.description.is_empty(), |d| {
                                         d.child(
                                             text(s.description.clone())
-                                                .text_size(12.)
+                                                .text_size(13.)
                                                 .text_color(t.muted),
                                         )
                                     }),
@@ -312,7 +324,7 @@ impl Render for Settings {
                     })
                     .collect();
                 state::card(&t)
-                    .gap(4.)
+                    .gap(0.)
                     .child(
                         text(if name.is_empty() {
                             "Général".to_string()
@@ -320,7 +332,8 @@ impl Render for Settings {
                             name.clone()
                         })
                         .semibold()
-                        .text_size(15.),
+                        .text_size(14.)
+                        .pb(8.),
                     )
                     .children(rows)
                     .into_element()
@@ -328,12 +341,14 @@ impl Render for Settings {
             .collect();
 
         let pages_picker = picker(self.pages.clone(), Some(self.page))
+            .text_size(14.)
             .accessibility_label("Page de réglages")
             .on_change(cx.listener(|this, e: &ChangeEvent, _| this.page = e.index()));
         let n = self.draft.len();
         div()
             .flex_1()
             .gap(10.)
+            .max_w(px(880.))
             .child(
                 div()
                     .flex_row()
@@ -343,6 +358,7 @@ impl Render for Settings {
                     .child(pages_picker)
                     .child(
                         text_input()
+                            .text_size(14.)
                             .w(px(240.))
                             .value(self.query.clone())
                             .placeholder("Rechercher un réglage")
@@ -367,6 +383,7 @@ impl Render for Settings {
                         } else {
                             "Enregistrer".to_string()
                         })
+                        .when(n == 0, |b| b.secondary())
                         .disabled(n == 0 || self.saving)
                         .on_click(cx.listener(|this, _, cx| this.save(cx))),
                     ),
@@ -380,6 +397,7 @@ impl Render for Settings {
                     .when(cards.is_empty(), |s| {
                         s.child(
                             text("Aucun réglage ne correspond.")
+                                .text_size(14.)
                                 .text_color(t.muted)
                                 .p(12.),
                         )
