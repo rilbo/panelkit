@@ -201,6 +201,8 @@ impl Settings {
         }
         let mut input = text_input()
             .text_size(14.)
+            .py(6.)
+            .px(8.)
             .border(1.)
             .rounded(8.)
             .border_color(t.surface_alt)
@@ -394,7 +396,7 @@ impl Render for Settings {
                 scroll()
                     .id("settings-list")
                     .flex_1()
-                    .min_h(px(240.))
+                    .min_h(px(120.))
                     .gap(12.)
                     .when(cards.is_empty(), |s| {
                         s.child(

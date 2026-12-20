@@ -164,6 +164,15 @@ impl Instance {
         }
     }
 
+    /// The game's name: the module's display name ("Terraria"), else its id.
+    pub fn game(&self) -> &str {
+        if self.module_display_name.is_empty() {
+            &self.module
+        } else {
+            &self.module_display_name
+        }
+    }
+
     /// The address players type, when the panel reports one.
     pub fn game_address(&self) -> Option<&str> {
         self.application_endpoints

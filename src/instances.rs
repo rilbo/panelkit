@@ -1,6 +1,6 @@
 //! The server list: one card per instance, refreshed every 5 seconds (1.5 while
-//! one starts or stops), with
-//! start / stop / restart and the address to copy.
+//! one starts or stops). A click on a card opens the instance; its buttons
+//! start, stop or restart it and copy its address.
 
 use crate::login;
 use crate::state::{self, Conn};
@@ -10,7 +10,6 @@ use prism::prelude::*;
 use prism::ui::{self, Theme};
 use rust_i18n::t;
 use std::collections::HashSet;
-use std::rc::Rc;
 use std::time::Duration;
 
 pub struct Instances {
@@ -164,16 +163,17 @@ impl Render for Instances {
                     div()
                         .flex_row()
                         .gap(8.)
-                        .mr(-8.)
+                        .items_center()
                         .child(
-                            ui::button(t!("common.refresh"))
-                                .ghost()
+                            crate::theme::icon_button(cx, "arrow.clockwise", &t!("common.refresh"))
                                 .on_click(cx.listener(|this, _, cx| this.refresh(cx))),
                         )
-                        .child(ui::button(t!("servers.new")).link("/servers/new"))
-                        .child(ui::button(t!("servers.sign_out")).ghost().on_click(Rc::new(
-                            |_: &ClickEvent, app: &mut App| login::sign_out(app),
-                        ))),
+                        .child(
+                            crate::theme::icon_button(cx, "gearshape", &t!("prefs.title"))
+                                .accessibility_role(Role::Link)
+                                .link("/preferences"),
+                        )
+                        .child(ui::button(t!("servers.new")).link("/servers/new")),
                 ),
         );
         if let Some(err) = &self.error {
@@ -225,11 +225,7 @@ impl Instances {
         let (state_now, on) = state::shown(cx, inst);
         let (label, tone) = state::state_label(state_now, on);
         let busy = self.busy.contains(&inst.id) || state_now.is_transitioning();
-        let game = if inst.module_display_name.is_empty() {
-            inst.module.clone()
-        } else {
-            inst.module_display_name.clone()
-        };
+        let game = inst.game().to_string();
         let mut gauges = div().flex_row().gap(14.);
         if on {
             if let Some(m) = inst.metrics.get("CPU Usage") {
@@ -298,33 +294,35 @@ impl Instances {
                     ),
             );
         }
-        actions = actions.child(div().flex_1()).child(
-            ui::button(t!("servers.manage"))
-                .small()
-                .secondary()
-                .link(path.clone()),
-        );
-
-        let mut card = state::card(&t).gap(14.).child(
-            div()
-                .flex_row()
-                .items_start()
-                .justify_between()
-                .gap(8.)
-                .child(
-                    div()
-                        .flex_1()
-                        .gap(2.)
-                        .child(
-                            text(inst.label().to_string())
-                                .text_size(15.)
-                                .semibold()
-                                .truncate(),
-                        )
-                        .child(text(game).text_size(13.).text_color(t.muted)),
-                )
-                .child(state::pill(cx, &label, tone)),
-        );
+        // The whole card opens the instance; its buttons (Start, Copy…) keep
+        // their own click.
+        let hover = crate::theme::field_border();
+        let mut card = state::card(&t)
+            .gap(14.)
+            .cursor(Cursor::Pointer)
+            .hover(move |s| s.border_color(hover))
+            .accessibility_hint(t!("servers.open_hint"))
+            .on_click(navigate_to(path))
+            .child(
+                div()
+                    .flex_row()
+                    .items_start()
+                    .justify_between()
+                    .gap(8.)
+                    .child(
+                        div()
+                            .flex_1()
+                            .gap(2.)
+                            .child(
+                                text(inst.label().to_string())
+                                    .text_size(15.)
+                                    .semibold()
+                                    .truncate(),
+                            )
+                            .child(text(game).text_size(13.).text_color(t.muted)),
+                    )
+                    .child(state::pill(cx, &label, tone)),
+            );
         if let Some(addr) = inst.game_address() {
             card = card.child(
                 div()
@@ -339,12 +337,7 @@ impl Instances {
                             .flex_1()
                             .truncate(),
                     )
-                    .child(
-                        ui::button(t!("common.copy"))
-                            .small()
-                            .ghost()
-                            .copy_on_click(addr.to_string()),
-                    ),
+                    .child(state::copy_button(cx, addr)),
             );
         }
         card.child(gauges).child(actions).into_element()

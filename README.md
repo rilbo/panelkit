@@ -55,7 +55,7 @@ PanelKit is written in Rust with [Prism](https://github.com/0xtlt/prismsdk)
 cargo install prismsdk-cli --version 0.7.4   # the `prism` command
 prism run macos                               # run (debug)
 prism build macos                             # release .app
-prism build windows                           # a zip for Windows (see Prism's Windows docs)
+prism build windows                           # a zip for Windows (preview, see CONTRIBUTING.md)
 ```
 
 Rust 1.94+ and Xcode (macOS) or MSVC/MinGW (Windows) are needed.
@@ -106,6 +106,7 @@ Bug reports, ideas, translations and pull requests are welcome: start with
 ## Status
 
 0.1, tested against AMP 2.8 on a Hostinger VPS Game Panel, on macOS.
+Windows 11 runs it as a preview, so far checked against a mock panel only.
 
 ## License
 

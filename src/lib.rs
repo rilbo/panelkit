@@ -17,6 +17,7 @@ mod files;
 mod instance;
 mod instances;
 mod login;
+mod preferences;
 mod settings;
 mod state;
 mod theme;
@@ -38,15 +39,18 @@ pub fn run() {
         .locale(&lang)
         .size(w, h)
         .min_size(760., 560.)
-        .assets(concat!(env!("CARGO_MANIFEST_DIR"), "/assets"))
         .run(|cx| {
             ui::set_theme(cx, theme::theme());
             cx.set_global(state::Conn::default());
+            preferences::apply_saved(cx);
             Router::new()
                 .tint(theme::accent())
                 .route("/", |cx, _| cx.new_entity(login::Login::new))
                 .route("/servers", |cx, _| cx.new_entity(instances::Instances::new))
                 .route("/servers/new", |cx, _| cx.new_entity(create::Create::new))
+                .route("/preferences", |cx, _| {
+                    cx.new_entity(preferences::Preferences::new)
+                })
                 .route("/servers/:id", |cx, p| {
                     let id = p.get("id").unwrap_or_default().to_string();
                     cx.new_entity(move |cx| instance::InstanceScreen::new(id, cx))
@@ -58,8 +62,15 @@ pub fn run() {
 /// The UI language: PANELKIT_LANG (e.g. `fr`, `en`) or else the system's, when a
 /// `locales/<lang>.yml` exists for it (`fr-FR` → `fr`); English otherwise.
 fn pick_locale() -> String {
+    resolve_locale("system")
+}
+
+/// The language to use for a saved choice (`system`, `en`, `fr`…).
+/// PANELKIT_LANG wins; `system` (or an unknown choice) follows the system.
+pub(crate) fn resolve_locale(choice: &str) -> String {
     let wanted = std::env::var("PANELKIT_LANG")
         .ok()
+        .or_else(|| (choice != "system" && !choice.is_empty()).then(|| choice.to_string()))
         .or_else(sys_locale::get_locale)
         .unwrap_or_default();
     let lang = wanted
